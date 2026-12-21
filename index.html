@@ -1,0 +1,2544 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MSC - Gestão de Materiais</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%232563eb'/><text x='50' y='64' font-family='sans-serif' font-size='38' font-weight='bold' fill='white' text-anchor='middle'>MSC</text></svg>">
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+
+  <style>
+    :root {
+      --bg-body: #f1f5f9;
+      --bg-card: #ffffff;
+      --bg-sidebar: #0f0f2a;
+      --text-main: #1e293b;
+      --text-muted: #64748b;
+      --border: #e2e8f0;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --success: #16a34a;
+      --warning: #d97706;
+      --danger: #dc2626;
+      --input-bg: #ffffff;
+      --table-hover: #f8fafc;
+    }
+
+    body.dark-mode {
+      --bg-body: #0b1120;
+      --bg-card: #1e293b;
+      --bg-sidebar: #020617;
+      --text-main: #f1f5f9;
+      --text-muted: #94a3b8;
+      --border: #333455;
+      --primary: #3b82f6;
+      --primary-hover: #2563eb;
+      --input-bg: #0f172a;
+      --table-hover: #263349;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; }
+    body { background: var(--bg-body); color: var(--text-main); transition: background 0.2s, color 0.2s; }
+
+    #login-screen {
+      position: fixed; inset: 0; background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+      display: flex; align-items: center; justify-content: center; z-index: 9999; padding: 20px;
+    }
+    .login-box {
+      background: #ffffff; color: #1e1e3b; width: 100%; max-width: 420px;
+      padding: 36px 32px; border-radius: 16px; box-shadow: 0 25px 50px -12px rgba(0,0,0,0.5);
+    }
+    .login-box h1 { font-size: 22px; margin-bottom: 6px; color: #2a0f1a; }
+    .login-box p { font-size: 14px; color: #8b6464; margin-bottom: 24px; }
+    .login-error {
+      background: #fee2e2; color: #b91c1c; padding: 10px 12px; border-radius: 8px;
+      font-size: 13px; margin-bottom: 16px; display: none; border-left: 4px solid #dc2626;
+    }
+    .login-box input { background: #ffffff; color: #1e1e3b; border: 1px solid #cbd5e1; }
+
+    .app-container { display: none; min-height: 100vh; }
+    .sidebar {
+      width: 250px; background: var(--bg-sidebar); color: #f8fafc;
+      display: flex; flex-direction: column; padding: 20px 14px; position: fixed; top: 0; bottom: 0;
+    }
+    .brand { padding: 8px 12px 20px; border-bottom: 1px solid rgba(255,255,255,0.1); margin-bottom: 18px; }
+    .brand h2 { font-size: 18px; letter-spacing: 0.5px; color: #38bdf8; }
+    .brand span { font-size: 12px; color: #94a3b8; }
+
+    .nav-btn {
+      background: transparent; border: none; color: #cbd5e1; text-align: left;
+      padding: 12px 14px; border-radius: 10px; cursor: pointer; font-size: 14px;
+      font-weight: 500; margin-bottom: 6px; display: flex; align-items: center; gap: 10px;
+      transition: all 0.15s;
+    }
+    .nav-btn:hover { background: rgba(255,255,255,0.08); color: #fff; }
+    .nav-btn.active { background: var(--primary); color: #fff; font-weight: 600; }
+
+    .sidebar-footer { margin-top: auto; padding-top: 16px; border-top: 1px solid rgba(255,255,255,0.1); font-size: 12px; color: #94a3b8; }
+    .user-pill { background: rgba(255,255,255,0.07); padding: 10px; border-radius: 8px; margin-bottom: 10px; word-break: break-all; }
+    .status {
+      color: var(--success);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .status::after {
+      content: "";
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+    body.dark-mode .status { color: #4ade80; }
+    .sidebar-watermark {
+      margin-top: 10px;
+      text-align: center;
+      font-size: 11px;
+      letter-spacing: 0.4px;
+      color: rgba(148, 163, 184, 0.55);
+      user-select: none;
+      pointer-events: none;
+    }
+
+    .main-content { margin-left: 250px; padding: 24px 32px; width: calc(100% - 250px); }
+
+    .topbar {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 16px; margin-bottom: 24px;
+    }
+    .topbar-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 16px; margin-bottom: 24px; }
+    .kpi-card {
+      background: var(--bg-card); border: 1px solid var(--border); border-radius: 12px;
+      padding: 18px 20px; box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+    }
+    .kpi-card span { font-size: 13px; color: var(--text-muted); font-weight: 600; }
+    .kpi-card h3 { font-size: 26px; margin-top: 6px; }
+
+    .card {
+      background: var(--bg-card); border: 1px solid var(--border); border-radius: 12px;
+      padding: 22px; margin-bottom: 24px; box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+    }
+    .card-title { font-size: 16px; font-weight: 700; margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+    .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; }
+    .form-group { display: flex; flex-direction: column; gap: 6px; }
+    .form-group label { font-size: 12px; font-weight: 600; color: var(--text-muted); }
+    input, select {
+      padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px;
+      background: var(--input-bg); color: var(--text-main); font-size: 14px; outline: none;
+    }
+    input:focus, select:focus { border-color: var(--primary); }
+    input[readonly] { opacity: 0.75; cursor: not-allowed; }
+
+    .btn {
+      padding: 10px 18px; border: none; border-radius: 8px; font-size: 14px;
+      font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 8px;
+      transition: background 0.15s; text-decoration: none;
+    }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:hover { background: var(--primary-hover); }
+    .btn-outline { background: transparent; border: 1px solid var(--border); color: var(--text-main); }
+    .btn-outline:hover { background: var(--table-hover); }
+    .btn-danger { background: var(--danger); color: #fff; }
+    .btn-success { background: var(--success); color: #fff; }
+
+    .filter-bar { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
+    .filter-bar input, .filter-bar select { min-width: 200px; }
+
+    .table-wrapper { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+    th, td { padding: 12px 14px; text-align: left; border-bottom: 1px solid var(--border); }
+    th { font-size: 12px; text-transform: uppercase; color: var(--text-muted); font-weight: 700; }
+    tr:hover { background: var(--table-hover); }
+
+    .badge { padding: 4px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 700; }
+    .badge-ok { background: #dcfce7; color: #15803d; }
+    .badge-low { background: #fef3c7; color: #b45309; }
+    .badge-zero { background: #fee2e2; color: #b91c1c; }
+    .badge-op { background: #e0e7ff; color: #3730a3; }
+
+    .tab-section { display: none; }
+    .tab-section.active { display: block; }
+
+    #edit-modal-overlay {
+      position: fixed; inset: 0; background: rgba(15, 23, 42, 0.65);
+      display: none; align-items: center; justify-content: center; z-index: 9998; padding: 20px;
+    }
+    .edit-modal-box {
+      background: var(--bg-card); color: var(--text-main); border: 1px solid var(--border);
+      width: 100%; max-width: 680px; border-radius: 14px; padding: 24px;
+      box-shadow: 0 25px 50px -12px rgba(0,0,0,0.45); max-height: 90vh; overflow-y: auto;
+    }
+    .devolucao-box {
+      margin-top: 18px;
+      padding: 16px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--table-hover);
+    }
+
+    #loading-overlay {
+      position: fixed; inset: 0; background: rgba(15, 23, 42, 0.65);
+      display: none; align-items: center; justify-content: center; z-index: 10000; color: #fff;
+      flex-direction: column; gap: 12px; font-weight: 600;
+    }
+    .spinner {
+      width: 38px; height: 38px; border: 4px solid rgba(255,255,255,0.3);
+      border-top-color: #38bdf8; border-radius: 50%; animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    @media (max-width: 820px) {
+      .sidebar { position: relative; width: 100%; flex-direction: row; flex-wrap: wrap; }
+      .main-content { margin-left: 0; width: 100%; padding: 16px; }
+    }
+  </style>
+</head>
+<body>
+
+  <div id="loading-overlay">
+    <div class="spinner"></div>
+    <span id="loading-text">Sincronizando...</span>
+  </div>
+
+  <div id="edit-modal-overlay">
+    <div class="edit-modal-box">
+      <div class="card-title">
+        <span id="edit-modal-titulo">Editar Registro</span>
+        <button type="button" class="btn btn-outline" style="padding: 6px 10px;" onclick="fecharModalEdicao()">✕</button>
+      </div>
+      <form id="form-edicao" autocomplete="off" onsubmit="salvarEdicaoRegistro(event)">
+        <div id="edit-campos-grid" class="form-grid"></div>
+        <div id="edit-devolucao-container"></div>
+        <div style="margin-top: 20px; display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap;">
+          <button type="button" class="btn btn-outline" onclick="fecharModalEdicao()">Cancelar</button>
+          <button type="submit" class="btn btn-primary">Salvar Alterações</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="login-screen">
+    <div class="login-box">
+      <h1>MSC</h1>
+      <h1 id="login-titulo">Gestão de Materiais</h1>
+      <p id="login-subtitulo">Identifique-se com seu e-mail ou usuário cadastrado e sua senha de acesso.</p>
+      <div id="login-error" class="login-error"></div>
+
+      <form id="login-form" autocomplete="off">
+        <div class="form-group" style="margin-bottom: 14px;">
+          <label for="login-email">E-mail ou Usuário Cadastrado</label>
+          <input type="text" id="login-email" placeholder="Digite seu e-mail ou usuário" required autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" />
+        </div>
+        <div class="form-group" style="margin-bottom: 18px;">
+          <label for="login-senha">Senha</label>
+          <input type="password" id="login-senha" placeholder="Digite sua senha" required autocomplete="new-password" />
+        </div>
+        <button type="submit" class="btn btn-primary" style="width: 100%; justify-content: center; padding: 12px;">
+          Entrar no Sistema
+        </button>
+      </form>
+
+      <form id="trocar-senha-form" autocomplete="off" style="display: none;">
+        <div class="form-group" style="margin-bottom: 14px;">
+          <label for="nova-senha">Nova Senha Pessoal *</label>
+          <input type="password" id="nova-senha" placeholder="Crie sua nova senha (mín. 8 caracteres)" minlength="8" required autocomplete="new-password" />
+        </div>
+        <div class="form-group" style="margin-bottom: 18px;">
+          <label for="confirma-senha">Confirmar Nova Senha *</label>
+          <input type="password" id="confirma-senha" placeholder="Repita a nova senha" minlength="8" required autocomplete="new-password" />
+        </div>
+        <button type="submit" class="btn btn-primary" style="width: 100%; justify-content: center; padding: 12px;">
+          Salvar Nova Senha e Acessar
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <div class="app-container" id="app-container">
+    <aside class="sidebar">
+      <div class="brand">
+        <h2>MSC</h2>
+        <span>Gestão de Materiais</span>
+      </div>
+
+      <button class="nav-btn active" onclick="mudarAba('visao-geral', this)">📊 Visão Geral & Saldo</button>
+      <button class="nav-btn" onclick="mudarAba('cadastro', this)">📦 Cadastrar Material</button>
+      <button class="nav-btn" onclick="mudarAba('entrada', this)">📥 Entrada (Nota / PO)</button>
+      <button class="nav-btn" onclick="mudarAba('saida', this)">📤 Saída / Requisição</button>
+      <button class="nav-btn" onclick="mudarAba('inventario', this)">📋 Inventário Físico</button>
+      <button class="nav-btn" id="nav-historico" style="display: none;" onclick="mudarAba('historico', this)">🕒 Histórico & Auditoria</button>
+      <button class="nav-btn" id="nav-usuarios" style="display: none;" onclick="mudarAba('usuarios', this)">👥 Usuários & Acessos</button>
+
+      <div class="sidebar-footer">
+        <div class="user-pill">
+          <strong class="status">On-line</strong><br/>
+          <span id="usuario-logado-label">-</span>
+        </div>
+        <button class="btn btn-outline" style="width: 100%; color: #f87171; border-color: rgba(248,113,113,0.3); justify-content: center;" onclick="sair()">
+          Encerrar Sessão
+        </button>
+        <div class="sidebar-watermark">Desenvolvedor: Mateus Silva</div>
+      </div>
+    </aside>
+
+    <main class="main-content">
+      <div class="topbar">
+        <div>
+          <h1 id="page-title" style="font-size: 22px;">Visão Geral do Estoque</h1>
+          <span style="font-size: 13px; color: var(--text-muted);" id="sync-status">Aguardando sincronização...</span>
+        </div>
+        <div class="topbar-actions">
+          <select id="categoria-download-excel" title="Escolha a categoria para baixar em Excel">
+            <option value="TUDO">📥 Baixar Tudo (Abas Separadas)</option>
+            <option value="SALDO_ESTOQUE">📊 Saldo de Estoque</option>
+            <option value="INVENTARIO">📋 Inventário</option>
+            <option value="HISTORICO">🕒 Histórico Completo</option>
+            <option value="CADASTRO">📦 Cadastro de Itens</option>
+          </select>
+          <button class="btn btn-primary" onclick="exportarExcelPorCategoria()">⬇️ Baixar Excel</button>
+          <button class="btn btn-outline" onclick="carregarDadosPlanilha(false)">🔄 Atualizar Base de Dados</button>
+          <button class="btn btn-outline" onclick="alternarTema()">🌓 Tema</button>
+        </div>
+      </div>
+
+      <!-- ABA 1: Visão Geral -->
+      <section id="tab-visao-geral" class="tab-section active">
+        <div class="kpi-grid">
+          <div class="kpi-card"><span>ITENS CADASTRADOS</span><h3 id="kpi-total-itens">0</h3></div>
+          <div class="kpi-card"><span>UNIDADES EM ESTOQUE</span><h3 id="kpi-total-saldo">0</h3></div>
+          <div class="kpi-card"><span>VALOR TOTAL ESTIMADO</span><h3 id="kpi-valor-total">R$ 0,00</h3></div>
+          <div class="kpi-card"><span>ALERTA ESTOQUE MÍNIMO</span><h3 id="kpi-criticos" style="color: var(--danger);">0</h3></div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">Posição Atual de Estoque</div>
+          <div class="filter-bar">
+            <input type="text" id="filtro-busca" placeholder="Buscar por código, material, fornecedor, party number, PO, NF, classificação, destinatário, setor, aplicação ou local..." autocomplete="off" oninput="renderizarTabelaEstoque()" />
+            <select id="filtro-status" onchange="renderizarTabelaEstoque()">
+              <option value="TODOS">Todos os Status</option>
+              <option value="OK">Saldo Normal</option>
+              <option value="BAIXO">Estoque Baixo / Mínimo</option>
+              <option value="ZERADO">Saldo Zerado</option>
+            </select>
+          </div>
+          <div class="table-wrapper">
+            <table>
+              <thead>
+                <tr>
+                  <th>Código</th><th>Material</th><th>Unid.</th><th>Fornecedor</th><th>Party Number</th><th>PO</th><th>NF</th>
+                  <th>Classificação</th><th>Destinatário</th><th>Setor</th><th>Aplicação</th><th>Local Armazenado</th>
+                  <th>Qtd Entrada</th><th>Valor Unit.</th><th>Saldo Atual</th><th>Mínimo</th><th>Status</th>
+                </tr>
+              </thead>
+              <tbody id="tbody-estoque">
+                <tr><td colspan="17" style="text-align:center; color: var(--text-muted);">Nenhum item carregado.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ABA 2: Cadastro de Materiais -->
+      <section id="tab-cadastro" class="tab-section">
+        <div class="card">
+          <div class="card-title">Cadastrar Novo Item no Catálogo</div>
+
+          <div style="background: var(--table-hover); border: 1px dashed var(--primary); border-radius: 10px; padding: 14px; margin-bottom: 18px; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between;">
+            <div>
+              <strong style="font-size: 13.5px;">📥 Importar Catálogo via Planilha (.xlsx / .csv)</strong>
+              <div style="font-size: 12px; color: var(--text-muted);">Cadastre vários materiais de uma vez sem digitar um por um.</div>
+            </div>
+            <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
+              <button type="button" class="btn btn-outline" style="padding: 8px 12px; font-size: 12.5px;" onclick="baixarModeloImportacao('CADASTRO')">📄 Baixar Modelo</button>
+              <label class="btn btn-success" style="padding: 8px 14px; font-size: 12.5px; cursor: pointer; margin: 0;">
+                📂 Selecionar Planilha
+                <input type="file" accept=".xlsx,.xls,.csv" style="display:none;" onchange="importarPlanilhaCadastro(event)" />
+              </label>
+            </div>
+          </div>
+
+          <div class="filter-bar">
+            <input type="text" id="filtro-cad-existente" placeholder="Filtrar itens já cadastrados para conferir código..." autocomplete="off" oninput="renderizarListaCadastro()" style="width: 100%; max-width: 450px;" />
+          </div>
+          <form id="form-cadastro" autocomplete="off" onsubmit="registrarOperacao(event, 'CADASTRO')">
+            <div class="form-grid">
+              <div class="form-group"><label>Código do Item *</label><input type="text" id="cad-codigo" placeholder="Ex: FER-001" required autocomplete="off" /></div>
+              <div class="form-group"><label>Descrição do Material *</label><input type="text" id="cad-material" placeholder="Ex: Chave Combinada 13mm" required autocomplete="off" /></div>
+              <div class="form-group">
+                <label>Unidade *</label>
+                <select id="cad-unidade" required>
+                  <option value="UN">UN (Unidade)</option><option value="PC">PC (Peça)</option><option value="PAR">PAR (Par)</option>
+                  <option value="CX">CX (Caixa)</option><option value="JG">JG (Jogo)</option><option value="MT">MT (Metro)</option>
+                  <option value="KG">KG (Quilo)</option><option value="LT">LT (Litro)</option>
+                </select>
+              </div>
+              <div class="form-group"><label>Fornecedor Padrão</label><input type="text" id="cad-fornecedor" placeholder="Nome do fornecedor" autocomplete="off" /></div>
+              <div class="form-group"><label>Valor Unitário (R$)</label><input type="number" step="0.01" min="0" id="cad-valor" value="0" autocomplete="off" /></div>
+              <div class="form-group"><label>Estoque Mínimo *</label><input type="number" min="0" id="cad-minimo" value="1" required autocomplete="off" /></div>
+            </div>
+            <div style="margin-top: 18px;"><button type="submit" class="btn btn-primary">Salvar Cadastro</button></div>
+          </form>
+
+          <div class="table-wrapper" style="margin-top: 22px;">
+            <table>
+              <thead>
+                <tr><th>Código</th><th>Material</th><th>Unid.</th><th>Fornecedor</th><th>Saldo Atual</th><th>Ações</th></tr>
+              </thead>
+              <tbody id="tbody-cadastro-lista"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ABA 3: Entrada de Materiais -->
+      <section id="tab-entrada" class="tab-section">
+        <div class="card">
+          <div class="card-title">Registrar Entrada de Material</div>
+
+          <div style="background: var(--table-hover); border: 1px dashed var(--primary); border-radius: 10px; padding: 14px; margin-bottom: 18px;">
+            <div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between;">
+              <div>
+                <strong style="font-size: 13.5px;">🧾 Importar Planilha de Entrada</strong>
+                <div style="font-size: 12px; color: var(--text-muted);">Lê automaticamente Nº da NF, Fornecedor, Itens, Quantidades e Valores e vincula tudo na entrada.</div>
+              </div>
+              <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
+                <button type="button" class="btn btn-outline" style="padding: 8px 12px; font-size: 12.5px;" onclick="baixarModeloImportacao('ENTRADA')">📄 Modelo Planilha</button>
+                <label class="btn btn-success" style="padding: 8px 14px; font-size: 12.5px; cursor: pointer; margin: 0;">
+                  📊 Importar Planilha
+                  <input type="file" accept=".xlsx,.xls,.csv" style="display:none;" onchange="importarPlanilhaEntrada(event)" />
+                </label>
+              </div>
+            </div>
+
+            <div id="lote-entrada-container" style="display: none; margin-top: 16px; border-top: 1px solid var(--border); padding-top: 14px;">
+              <div style="display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+                <strong id="lote-entrada-resumo" style="font-size: 13px; color: var(--primary);"></strong>
+                <label style="font-size: 12.5px; display: flex; align-items: center; gap: 6px; cursor: pointer;">
+                  <input type="checkbox" id="lote-auto-cadastrar" checked />
+                  Cadastrar automaticamente itens novos que ainda não estão no catálogo
+                </label>
+              </div>
+              <div class="table-wrapper" style="max-height: 280px; overflow-y: auto; background: var(--bg-card); border-radius: 8px; border: 1px solid var(--border);">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Código (Catálogo)</th>
+                      <th>Descrição na NF / Planilha</th>
+                      <th>Unid.</th>
+                      <th>Qtd</th>
+                      <th>Valor Unit.</th>
+                      <th>Status no Catálogo</th>
+                      <th>Remover</th>
+                    </tr>
+                  </thead>
+                  <tbody id="tbody-lote-entrada"></tbody>
+                </table>
+              </div>
+              <div style="margin-top: 12px; display: flex; gap: 10px; justify-content: flex-end;">
+                <button type="button" class="btn btn-outline" onclick="limparLoteEntrada()">Cancelar Lote</button>
+                <button type="button" class="btn btn-success" onclick="confirmarLoteEntrada()">✅ Confirmar Entrada de Todos os Itens Vinculados à NF</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="filter-bar">
+            <input type="text" id="filtro-ent-material" placeholder="🔍 Filtrar material por código ou descrição..." autocomplete="off" oninput="filtrarSelectMaterial('ent-codigo', this.value)" style="width: 100%; max-width: 450px;" />
+          </div>
+          <form id="form-entrada" autocomplete="off" onsubmit="registrarOperacao(event, 'ENTRADA')">
+            <div class="form-grid">
+              <div class="form-group"><label>Material (Código) *</label><select id="ent-codigo" required onchange="preencherDadosEntrada()"></select></div>
+              <div class="form-group"><label>Saldo Atual</label><input type="number" id="ent-saldo-atual" readonly /></div>
+              <div class="form-group"><label>Quantidade Entrada *</label><input type="number" min="1" id="ent-qtd" required autocomplete="off" oninput="calcularTotalEntrada()" /></div>
+              <div class="form-group"><label>Valor Unitário (R$)</label><input type="number" step="0.01" id="ent-valor-unit" autocomplete="off" oninput="calcularTotalEntrada()" /></div>
+              <div class="form-group"><label>Valor Total (R$)</label><input type="number" step="0.01" id="ent-valor-total" readonly /></div>
+              <div class="form-group"><label>Pedido de Compra (PO)</label><input type="text" id="ent-po" placeholder="Ex: PO-450012" autocomplete="off" /></div>
+              <div class="form-group"><label>Nota Fiscal (NF)</label><input type="text" id="ent-nf" placeholder="Número da NF" autocomplete="off" /></div>
+              <div class="form-group"><label>Fornecedor</label><input type="text" id="ent-fornecedor" autocomplete="off" /></div>
+              <div class="form-group"><label>Party Number</label><input type="text" id="ent-party-number" placeholder="Ex: PN-12345" autocomplete="off" /></div>
+              <div class="form-group"><label>Classificação</label><input type="text" id="ent-classificacao" placeholder="Ex: Consumo / Patrimônio / Projeto" autocomplete="off" /></div>
+              <div class="form-group"><label>Destinatário</label><input type="text" id="ent-destinatario" autocomplete="off" /></div>
+              <div class="form-group"><label>Setor</label><input type="text" id="ent-setor" autocomplete="off" /></div>
+              <div class="form-group"><label>Aplicação</label><input type="text" id="ent-aplicacao" autocomplete="off" /></div>
+              <div class="form-group"><label>Local Armazenado</label><input type="text" id="ent-local-armazenado" placeholder="Ex: Prateleira A2 / Galpão 1" autocomplete="off" /></div>
+              <div class="form-group"><label>Data da Entrada *</label><input type="date" id="ent-data" required autocomplete="off" /></div>
+            </div>
+            <div style="margin-top: 18px;"><button type="submit" class="btn btn-primary">Confirmar Entrada</button></div>
+          </form>
+        </div>
+      </section>
+
+      <!-- ABA 4: Saída / Requisição -->
+      <section id="tab-saida" class="tab-section">
+        <div class="card">
+          <div class="card-title">Registrar Saída / Entrega de Material</div>
+          <div class="filter-bar">
+            <input type="text" id="filtro-sai-material" placeholder="🔍 Filtrar material por código ou descrição..." autocomplete="off" oninput="filtrarSelectMaterial('sai-codigo', this.value)" style="width: 100%; max-width: 450px;" />
+          </div>
+          <form id="form-saida" autocomplete="off" onsubmit="registrarOperacao(event, 'SAIDA')">
+            <div class="form-grid">
+              <div class="form-group"><label>Número da Requisição *</label><input type="text" id="sai-requisicao" placeholder="Ex: REQ-00123" required autocomplete="off" /></div>
+              <div class="form-group"><label>Material (Código) *</label><select id="sai-codigo" required onchange="preencherDadosSaida()"></select></div>
+              <div class="form-group"><label>Saldo Disponível</label><input type="number" id="sai-saldo-atual" readonly /></div>
+              <div class="form-group"><label>Quantidade Retirada *</label><input type="number" min="1" id="sai-qtd" required autocomplete="off" /></div>
+              <div class="form-group"><label>Colaborador Solicitante *</label><input type="text" id="sai-colaborador" placeholder="Nome completo" required autocomplete="off" /></div>
+              <div class="form-group">
+                <label>Setor / Área *</label>
+                <select id="sai-setor" required>
+                  <option value="Manutenção Mecânica">Manutenção Mecânica</option><option value="Manutenção Elétrica">Manutenção Elétrica</option>
+                  <option value="Instrumentação">Instrumentação</option><option value="Operação">Operação</option>
+                  <option value="HSE / Segurança">HSE / Segurança</option><option value="Administrativo">Administrativo</option>
+                </select>
+              </div>
+              <div class="form-group"><label>Data da Saída *</label><input type="date" id="sai-data" required autocomplete="off" /></div>
+            </div>
+            <div style="margin-top: 18px;"><button type="submit" class="btn btn-primary">Confirmar Saída</button></div>
+          </form>
+        </div>
+
+        <div class="card">
+          <div class="card-title">
+            <span>Visualização de Movimentações de Saída / Requisições</span>
+            <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+              <button type="button" class="btn btn-outline" style="padding: 8px 14px; font-size: 13px;" onclick="exportarMovimentacaoColaboradorExcel()">📊 Baixar Excel</button>
+              <button type="button" class="btn btn-primary" style="padding: 8px 14px; font-size: 13px;" onclick="exportarMovimentacaoColaboradorPDF()">📄 Baixar PDF</button>
+            </div>
+          </div>
+          <div class="filter-bar">
+            <input type="text" id="filtro-sai-lista" placeholder="🔍 Filtrar por colaborador ou número da requisição..." autocomplete="off" oninput="renderizarTabelaSaidas()" style="width: 100%; max-width: 450px;" />
+          </div>
+          <div class="table-wrapper">
+            <table>
+              <thead>
+                <tr>
+                  <th>Data</th>
+                  <th>Nº Requisição</th>
+                  <th>Código</th>
+                  <th>Material</th>
+                  <th>Qtd Retirada</th>
+                  <th>Colaborador</th>
+                  <th>Setor / Área</th>
+                  <th>Responsável</th>
+                  <th>Ações</th>
+                </tr>
+              </thead>
+              <tbody id="tbody-saidas-lista">
+                <tr><td colspan="9" style="text-align:center; color: var(--text-muted);">Nenhuma saída registrada.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ABA 5: Inventário Físico -->
+      <section id="tab-inventario" class="tab-section">
+        <div class="card">
+          <div class="card-title">Ajuste de Inventário Físico</div>
+          <div class="filter-bar">
+            <input type="text" id="filtro-inv-material" placeholder="🔍 Filtrar material por código ou descrição..." autocomplete="off" oninput="filtrarSelectMaterial('inv-codigo', this.value)" style="width: 100%; max-width: 450px;" />
+          </div>
+          <form id="form-inventario" autocomplete="off" onsubmit="registrarOperacao(event, 'INVENTARIO')">
+            <div class="form-grid">
+              <div class="form-group"><label>Material (Código) *</label><select id="inv-codigo" required onchange="preencherDadosInventario()"></select></div>
+              <div class="form-group"><label>Saldo no Sistema</label><input type="number" id="inv-saldo-sistema" readonly /></div>
+              <div class="form-group"><label>Contagem Física Real *</label><input type="number" min="0" id="inv-contagem" required autocomplete="off" oninput="calcularDiferencaInventario()" /></div>
+              <div class="form-group"><label>Diferença (Físico - Sistema)</label><input type="number" id="inv-diferenca" readonly /></div>
+              <div class="form-group"><label>Data da Contagem *</label><input type="date" id="inv-data" required autocomplete="off" /></div>
+            </div>
+            <div style="margin-top: 18px;"><button type="submit" class="btn btn-primary">Atualizar Saldo Oficial</button></div>
+          </form>
+        </div>
+      </section>
+
+      <!-- ABA 6: Histórico & Auditoria -->
+      <section id="tab-historico" class="tab-section" style="display: none;">
+        <div class="card">
+          <div class="card-title">Histórico Completo de Movimentações</div>
+          <div class="filter-bar">
+            <input type="text" id="filtro-hist-texto" placeholder="Filtrar por código, material, colaborador, requisição, party number, local ou PO..." autocomplete="off" oninput="renderizarTabelaHistorico()" />
+            <select id="filtro-hist-tipo" onchange="renderizarTabelaHistorico()">
+              <option value="TODOS">Todas as Operações</option><option value="CADASTRO">Cadastro</option>
+              <option value="ENTRADA">Entrada</option><option value="SAIDA">Saída</option><option value="INVENTARIO">Inventário</option>
+            </select>
+            <select id="filtro-hist-responsavel" onchange="renderizarTabelaHistorico()">
+              <option value="TODOS">Todos os Responsáveis</option>
+            </select>
+          </div>
+          <div class="table-wrapper">
+            <table>
+              <thead>
+                <tr><th>Data</th><th>Operação</th><th>Código</th><th>Material</th><th>Qtd</th><th>Detalhes ( Colab. / Setor / Req. / NF )</th><th>Responsável</th></tr>
+              </thead>
+              <tbody id="tbody-historico">
+                <tr><td colspan="7" style="text-align:center; color: var(--text-muted);">Nenhuma movimentação registrada.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ABA 7: Usuários & Acessos -->
+      <section id="tab-usuarios" class="tab-section" style="display: none;">
+        <div class="card">
+          <div class="card-title">Cadastrar Novo Operador</div>
+          <form id="form-usuario" autocomplete="off" onsubmit="cadastrarUsuario(event)">
+            <div class="form-grid">
+              <div class="form-group"><label>Nome Completo *</label><input type="text" id="usr-nome" placeholder="Ex: Marcos Silva" required autocomplete="off" /></div>
+              <div class="form-group"><label>E-mail ou Usuário *</label><input type="text" id="usr-email" placeholder="Digite o e-mail ou usuário" required autocomplete="off" /></div>
+              <div class="form-group"><label>Senha Padrão Inicial *</label><input type="text" id="usr-senha-padrao" value="1234" required autocomplete="off" /></div>
+              <div class="form-group">
+                <label>Perfil de Acesso *</label>
+                <select id="usr-perfil" required>
+                  <option value="USUARIO">USUARIO (Operador)</option>
+                  <option value="ADM">ADM (Administrador)</option>
+                </select>
+              </div>
+            </div>
+            <div style="margin-top: 18px;"><button type="submit" class="btn btn-primary">Cadastrar Operador</button></div>
+          </form>
+        </div>
+
+        <div class="card">
+          <div class="card-title">Operadores Autorizados</div>
+          <div class="table-wrapper">
+            <table>
+              <thead>
+                <tr><th>E-mail / Usuário</th><th>Nome</th><th>Perfil</th><th>Status da Senha</th><th>Ações</th></tr>
+              </thead>
+              <tbody id="tbody-usuarios">
+                <tr><td colspan="5" style="text-align:center; color: var(--text-muted);">Nenhum usuário cadastrado.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzIgyftVRDLiRCGp1J13_pUO2gyYPnnmsDbJH4cFnP6bvJeAKSZA-bLRjRq04VphMjdjw/exec";
+    const CHAVE_SECRETA = "mundocruel1";
+    const MIN_SENHA_CARACTERES = 4;
+    const INTERVALO_SYNC_BG_MS = 30000;
+    const BLOCOS_CONTROLE_ADM = ["CADASTRO", "ENTRADA", "SAIDA", "INVENTARIO"];
+    const CHAVES_SESSAO_USUARIO = [
+      "ompower_user_email",
+      "ompower_user_token",
+      "ompower_user_admin",
+      "ompower_user_limited",
+      "ompower_user_liberado_blocos"
+    ];
+
+    let usuarioLogado = "";
+    let tokenSessao = "";
+    let isAdmin = false;
+    let isLimited = false;
+    let acessoLiberadoBlocos = false;
+    let emailPendenteTroca = "";
+    let listaEstoque = [];
+    let listaMovimentacoes = [];
+    let listaUsuarios = [];
+    let contextoEdicao = null;
+    let intervaloVerificacaoAcesso = null;
+    let deslogandoPorRevogacao = false;
+    let ultimoHashDados = "";
+    let syncEmAndamento = false;
+    let renderizacaoPendenteBg = false;
+
+    function limparSessaoLocalStorageLegada() {
+      CHAVES_SESSAO_USUARIO.forEach(chave => localStorage.removeItem(chave));
+    }
+
+    function limparSessaoStorage() {
+      limparSessaoLocalStorageLegada();
+      CHAVES_SESSAO_USUARIO.forEach(chave => sessionStorage.removeItem(chave));
+    }
+
+    function obterTokenAtivo() {
+      if (tokenSessao) return tokenSessao;
+      const salvo = sessionStorage.getItem("ompower_user_token") || "";
+      tokenSessao = salvo;
+      return salvo;
+    }
+
+    function salvarSessaoLocal(email, token, adminFlag, limitedFlag = false, liberadoBlocosFlag = false) {
+      usuarioLogado = String(email || "").toLowerCase().trim();
+      tokenSessao = String(token || "").trim();
+      limparSessaoLocalStorageLegada();
+      sessionStorage.setItem("ompower_user_email", usuarioLogado);
+      if (tokenSessao) sessionStorage.setItem("ompower_user_token", tokenSessao);
+      else sessionStorage.removeItem("ompower_user_token");
+      sessionStorage.setItem("ompower_user_admin", adminFlag ? "true" : "false");
+      sessionStorage.setItem("ompower_user_limited", (!adminFlag && limitedFlag) ? "true" : "false");
+      sessionStorage.setItem("ompower_user_liberado_blocos", (!adminFlag && liberadoBlocosFlag) ? "true" : "false");
+    }
+
+    function montarUrlGetGAS() {
+      const token = obterTokenAtivo();
+      return `${APPS_SCRIPT_URL}?chave=${encodeURIComponent(CHAVE_SECRETA)}&email=${encodeURIComponent(usuarioLogado)}&token=${encodeURIComponent(token)}&_t=${Date.now()}`;
+    }
+
+    async function enviarPostGAS(payload) {
+      const acaoNorm = String(payload?.acao || payload?.tipoOperacao || "").toUpperCase().trim();
+      const precisaToken = acaoNorm !== "LOGIN";
+      const tokenAtual = precisaToken ? (payload.token || obterTokenAtivo()) : (payload.token || "");
+
+      const resp = await fetch(APPS_SCRIPT_URL, {
+        method: "POST",
+        redirect: "follow",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({
+          chave: CHAVE_SECRETA,
+          ...(tokenAtual ? { token: tokenAtual } : {}),
+          ...payload
+        })
+      });
+      const texto = await resp.text();
+      try {
+        return JSON.parse(texto);
+      } catch (e) {
+        console.error("Resposta inesperada do servidor:", texto);
+        throw new Error("Resposta inválida do servidor Google Apps Script.");
+      }
+    }
+
+    function formatarDataPlanilha(valor) {
+      if (!valor) return "";
+      const str = String(valor).trim();
+      if (/^\d{4}-\d{2}-\d{2}/.test(str)) return str.split("T")[0];
+      const d = new Date(str);
+      if (!isNaN(d.getTime())) return d.toISOString().split("T")[0];
+      return str;
+    }
+
+    function desativarSugestoesNavegador(escopo = document) {
+      escopo.querySelectorAll("form").forEach(form => {
+        form.setAttribute("autocomplete", "off");
+      });
+      escopo.querySelectorAll("input").forEach(input => {
+        input.setAttribute("autocomplete", input.type === "password" ? "new-password" : "off");
+        input.setAttribute("autocorrect", "off");
+        input.setAttribute("autocapitalize", "off");
+        input.setAttribute("spellcheck", "false");
+      });
+    }
+
+    function verificarPerfilAdmin(dados) {
+      if (!dados) return false;
+      const valor = String(
+        dados.perfil ?? dados.tipo ?? dados.role ?? dados.nivel ?? dados.acesso ?? ""
+      ).toLowerCase().trim();
+      return Boolean(dados.isAdmin) || valor === "adm" || valor === "admin" || valor === "administrador";
+    }
+
+    function verificarPerfilLimitado(dados) {
+      if (!dados) return false;
+      const valor = String(
+        dados.perfil ?? dados.tipo ?? dados.role ?? dados.nivel ?? dados.acesso ?? ""
+      ).toLowerCase().trim();
+      return Boolean(dados.isLimited) || valor === "limitado" || valor === "operador_limitado" || valor === "acesso_limitado";
+    }
+
+    function verificarAcessoLiberadoBlocos(dados) {
+      if (!dados) return false;
+      const valor = String(
+        dados.perfil ?? dados.tipo ?? dados.role ?? dados.nivel ?? dados.acesso ?? ""
+      ).toUpperCase().trim();
+      return Boolean(dados.liberadoBlocos || dados.acessoLiberado) || valor === "LIBERADO" || valor === "ACESSO_LIBERADO";
+    }
+
+    function aplicarVisibilidadeAdmin(ativo, limitadoAtivo = false, liberadoBlocosAtivo = false) {
+      isAdmin = Boolean(ativo);
+      isLimited = !isAdmin && Boolean(limitadoAtivo);
+      acessoLiberadoBlocos = isAdmin || Boolean(liberadoBlocosAtivo);
+      const podeVerHistorico = temControleTotalBlocos();
+
+      const navBtn = document.getElementById("nav-usuarios");
+      const tabSec = document.getElementById("tab-usuarios");
+      if (navBtn) navBtn.style.display = isAdmin ? "flex" : "none";
+      if (!isAdmin && tabSec) {
+        tabSec.style.display = "none";
+      }
+
+      const navHist = document.getElementById("nav-historico");
+      const tabHist = document.getElementById("tab-historico");
+      if (navHist) navHist.style.display = podeVerHistorico ? "flex" : "none";
+      if (!podeVerHistorico && tabHist) {
+        tabHist.style.display = "none";
+      }
+
+      const ativaAtual = document.querySelector(".tab-section.active");
+      const idAtiva = ativaAtual ? ativaAtual.id.replace("tab-", "") : "";
+      if ((!isAdmin && idAtiva === "usuarios") || (!podeVerHistorico && idAtiva === "historico")) {
+        const btnVisao = document.querySelector(".nav-btn[onclick*=\"'visao-geral'\"]");
+        if (btnVisao) mudarAba("visao-geral", btnVisao);
+      }
+    }
+
+    window.addEventListener("DOMContentLoaded", () => {
+      desativarSugestoesNavegador();
+      limparSessaoLocalStorageLegada();
+
+      if (localStorage.getItem("ompower_dark_mode") === "true") {
+        document.body.classList.add("dark-mode");
+      }
+
+      const hoje = new Date().toISOString().split("T")[0];
+      ["ent-data", "sai-data", "inv-data"].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.value = hoje;
+      });
+
+      const emailSalvo = sessionStorage.getItem("ompower_user_email");
+      const tokenSalvo = sessionStorage.getItem("ompower_user_token");
+      if (emailSalvo && emailSalvo.trim().length > 0 && tokenSalvo && tokenSalvo.trim().length > 0) {
+        iniciarSessao(
+          emailSalvo,
+          sessionStorage.getItem("ompower_user_admin") === "true",
+          tokenSalvo,
+          sessionStorage.getItem("ompower_user_limited") === "true",
+          sessionStorage.getItem("ompower_user_liberado_blocos") === "true"
+        );
+      }
+    });
+
+    // LOGIN
+    document.getElementById("login-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const emailInput = document.getElementById("login-email").value.toLowerCase().trim();
+      const senhaInput = document.getElementById("login-senha").value;
+      const errorBox = document.getElementById("login-error");
+
+      if (!emailInput) {
+        errorBox.textContent = "Informe seu e-mail ou usuário cadastrado.";
+        errorBox.style.display = "block";
+        return;
+      }
+
+      errorBox.style.display = "none";
+      mostrarLoading(true, "Validando credenciais...");
+
+      try {
+        const res = await enviarPostGAS({
+          acao: "LOGIN",
+          usuarioEmail: emailInput,
+          senha: senhaInput
+        });
+
+        if (res.status !== "sucesso") {
+          errorBox.textContent = res.mensagem || "E-mail/usuário ou senha inválidos.";
+          errorBox.style.display = "block";
+          return;
+        }
+
+        const adminDetectado = verificarPerfilAdmin(res);
+        const limitadoDetectado = !adminDetectado && verificarPerfilLimitado(res);
+        const liberadoDetectado = adminDetectado || verificarAcessoLiberadoBlocos(res);
+        const tokenRecebido = String(res.token || "").trim();
+
+        if (res.trocarSenha) {
+          emailPendenteTroca = emailInput;
+          tokenSessao = tokenRecebido;
+          salvarSessaoLocal(emailInput, tokenRecebido, adminDetectado, limitadoDetectado, liberadoDetectado);
+          document.getElementById("login-form").style.display = "none";
+          document.getElementById("trocar-senha-form").style.display = "block";
+          document.getElementById("login-titulo").textContent = "Primeiro Acesso";
+          document.getElementById("login-subtitulo").innerHTML = "Por segurança, defina uma <strong>nova senha pessoal</strong> (mín. 8 caracteres) para continuar.";
+          return;
+        }
+
+        salvarSessaoLocal(emailInput, tokenRecebido, adminDetectado, limitadoDetectado, liberadoDetectado);
+        iniciarSessao(emailInput, adminDetectado, tokenRecebido, limitadoDetectado, liberadoDetectado);
+      } catch (err) {
+        errorBox.textContent = "Erro de conexão ao validar login.";
+        errorBox.style.display = "block";
+      } finally {
+        mostrarLoading(false);
+      }
+    });
+
+    // TROCAR SENHA
+    document.getElementById("trocar-senha-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const novaSenha = document.getElementById("nova-senha").value;
+      const confirmaSenha = document.getElementById("confirma-senha").value;
+      const errorBox = document.getElementById("login-error");
+
+      if (novaSenha.trim().length < MIN_SENHA_CARACTERES) {
+        errorBox.textContent = `A nova senha deve ter pelo menos ${MIN_SENHA_CARACTERES} caracteres.`;
+        errorBox.style.display = "block";
+        return;
+      }
+
+      if (novaSenha !== confirmaSenha) {
+        errorBox.textContent = "As senhas digitadas não coincidem.";
+        errorBox.style.display = "block";
+        return;
+      }
+
+      errorBox.style.display = "none";
+      mostrarLoading(true, "Salvando nova senha...");
+
+      try {
+        const res = await enviarPostGAS({
+          acao: "TROCAR_SENHA",
+          usuarioEmail: emailPendenteTroca,
+          token: obterTokenAtivo(),
+          novaSenha
+        });
+
+        if (res.status === "sucesso") {
+          alert("✅ Senha alterada com sucesso!");
+          const adminDetectado = verificarPerfilAdmin(res);
+          const limitadoDetectado = !adminDetectado && verificarPerfilLimitado(res);
+          const liberadoDetectado = adminDetectado || verificarAcessoLiberadoBlocos(res);
+          const tokenAtual = String(res.token || obterTokenAtivo() || "").trim();
+          salvarSessaoLocal(emailPendenteTroca, tokenAtual, adminDetectado, limitadoDetectado, liberadoDetectado);
+          iniciarSessao(emailPendenteTroca, adminDetectado, tokenAtual, limitadoDetectado, liberadoDetectado);
+        } else {
+          errorBox.textContent = res.mensagem || "Erro ao alterar senha.";
+          errorBox.style.display = "block";
+        }
+      } catch (err) {
+        errorBox.textContent = "Erro de comunicação ao salvar senha.";
+        errorBox.style.display = "block";
+      } finally {
+        mostrarLoading(false);
+      }
+    });
+
+    function encerrarPorSessaoExpirada(mensagem = "Sessão expirada ou inválida. Faça login novamente.") {
+      if (deslogandoPorRevogacao) return;
+      deslogandoPorRevogacao = true;
+      if (intervaloVerificacaoAcesso) {
+        clearInterval(intervaloVerificacaoAcesso);
+        intervaloVerificacaoAcesso = null;
+      }
+      alert("⚠️ " + mensagem);
+      sair(false);
+    }
+
+    function encerrarPorAcessoRevogado(mensagem = "Seu acesso ao sistema foi removido ou revogado. Você será desconectado.") {
+      if (deslogandoPorRevogacao) return;
+      deslogandoPorRevogacao = true;
+      if (intervaloVerificacaoAcesso) {
+        clearInterval(intervaloVerificacaoAcesso);
+        intervaloVerificacaoAcesso = null;
+      }
+      alert("⚠️ " + mensagem);
+      sair(false);
+    }
+
+    function mensagemIndicaSessaoExpirada(msg) {
+      const texto = normalizarTexto(msg);
+      return texto.includes("sessao expirada") || texto.includes("sessao invalida") || texto.includes("faca login novamente");
+    }
+
+    function mensagemIndicaAcessoRevogado(msg) {
+      const texto = normalizarTexto(msg);
+      return (
+        texto.includes("acesso negado") ||
+        texto.includes("nao autorizado") ||
+        texto.includes("usuario nao encontrado") ||
+        texto.includes("usuario excluido") ||
+        texto.includes("usuario removido") ||
+        texto.includes("sem permissao") ||
+        texto.includes("acesso revogado") ||
+        texto.includes("inativo") ||
+        texto.includes("bloqueado")
+      );
+    }
+
+    function tratarErroRespostaGAS(mensagem) {
+      if (mensagemIndicaSessaoExpirada(mensagem)) {
+        encerrarPorSessaoExpirada(mensagem);
+        return true;
+      }
+      if (mensagemIndicaAcessoRevogado(mensagem)) {
+        encerrarPorAcessoRevogado(mensagem);
+        return true;
+      }
+      return false;
+    }
+
+    function usuarioEstaAtivoNaLista(listaUsuariosBruta) {
+      if (!Array.isArray(listaUsuariosBruta) || listaUsuariosBruta.length <= 1) return true;
+      const emailAtual = usuarioLogado.toLowerCase().trim();
+      const linhasUsuarios = listaUsuariosBruta.slice(1).filter(r => {
+        const emailNorm = normalizarTexto(r[0]);
+        const nomeNorm = normalizarTexto(r[1]);
+        if (!emailNorm) return false;
+        return !(emailNorm.includes("e-mail") || emailNorm === "email" || emailNorm === "usuario" || nomeNorm === "nome");
+      });
+      if (linhasUsuarios.length === 0) return true;
+
+      const registro = linhasUsuarios.find(r => String(r[0] || "").toLowerCase().trim() === emailAtual);
+      if (!registro) return false;
+
+      const statusOuPerfil = normalizarTexto(`${registro[3] || ""} ${registro[4] || ""}`);
+      if (statusOuPerfil.includes("inativo") || statusOuPerfil.includes("bloqueado") || statusOuPerfil.includes("revogado")) {
+        return false;
+      }
+      return true;
+    }
+
+    function gerarHashDados(json) {
+      return JSON.stringify({
+        e: json.estoque || [],
+        m: json.movimentacoes || [],
+        u: json.usuarios || [],
+        adm: verificarPerfilAdmin(json),
+        lim: verificarPerfilLimitado(json),
+        lib: verificarAcessoLiberadoBlocos(json)
+      });
+    }
+
+    function aplicarDadosPlanilha(json) {
+      listaEstoque = (json.estoque || []).slice(1).filter(r => {
+        const codNorm = normalizarTexto(r[0]);
+        const matNorm = normalizarTexto(r[1]);
+        const uniNorm = normalizarTexto(r[2]);
+        if (!codNorm) return false;
+        return !(codNorm === "codigo" && (matNorm === "material" || uniNorm === "unidade" || uniNorm === "unid."));
+      }).map(r => ({
+        codigo: String(r[0]).trim(), material: String(r[1] || "").trim(), unidade: String(r[2] || "UN").trim(),
+        fornecedor: String(r[3] || "").trim(), valorUnitario: Number(r[4]) || 0,
+        saldoAtual: Number(r[5]) || 0, estoqueMinimo: Number(r[6]) || 0
+      }));
+
+      listaMovimentacoes = (json.movimentacoes || []).map((r, idx) => ({ r, linhaPlanilha: idx + 1 })).slice(1).filter(({ r }) => {
+        const opNorm = normalizarTexto(r[0]);
+        const codNorm = normalizarTexto(r[1]);
+        if (!opNorm) return false;
+        return !(opNorm.includes("tipo") && (codNorm === "codigo" || codNorm === "cod"));
+      }).map(({ r, linhaPlanilha }) => ({
+        linhaPlanilha, tipoOperacao: String(r[0] || "").trim(), codigo: String(r[1] || "").trim(),
+        material: String(r[2] || "").trim(), quantidade: Number(r[3]) || 0, po: String(r[4] || "").trim(),
+        nf: String(r[5] || "").trim(), fornecedor: String(r[6] || "").trim(), valorTotal: Number(r[7]) || 0,
+        colaborador: String(r[8] || "").trim(), setor: String(r[9] || "").trim(), saldoSistema: Number(r[10]) || 0,
+        contagemFisica: Number(r[11]) || 0, diferenca: Number(r[12]) || 0,
+        dataOperacao: formatarDataPlanilha(r[13]), responsavel: String(r[14] || "").trim(),
+        classificacao: String(r[15] || "").trim(), destinatario: String(r[16] || "").trim(),
+        aplicacao: String(r[17] || "").trim(), partyNumber: String(r[18] || "").trim(),
+        localArmazenado: String(r[19] || "").trim(), numeroRequisicao: String(r[20] || "").trim()
+      })).reverse();
+
+      listaUsuarios = (json.usuarios || []).slice(1).filter(r => {
+        const emailNorm = normalizarTexto(r[0]);
+        const nomeNorm = normalizarTexto(r[1]);
+        if (!emailNorm) return false;
+        return !(emailNorm.includes("e-mail") || emailNorm === "email" || emailNorm === "usuario" || nomeNorm === "nome");
+      }).map(r => ({
+        email: String(r[0] || "").trim(), nome: String(r[1] || "").trim(),
+        pendente: String(r[2] || "").toUpperCase().trim() === "SIM", perfil: String(r[3] || "USUARIO").trim()
+      }));
+
+      const usuarioAtualRow = listaUsuarios.find(u => u.email.toLowerCase().trim() === usuarioLogado.toLowerCase().trim());
+      const ehAdmPlanilha = verificarPerfilAdmin(json) || (usuarioAtualRow ? verificarPerfilAdmin(usuarioAtualRow) : isAdmin);
+      const ehLimitadoPlanilha = !ehAdmPlanilha && (
+        verificarPerfilLimitado(json) ||
+        (usuarioAtualRow ? verificarPerfilLimitado(usuarioAtualRow) : isLimited)
+      );
+      const ehLiberadoPlanilha = ehAdmPlanilha || (
+        verificarAcessoLiberadoBlocos(json) ||
+        (usuarioAtualRow ? verificarAcessoLiberadoBlocos(usuarioAtualRow) : false)
+      );
+      sessionStorage.setItem("ompower_user_admin", ehAdmPlanilha ? "true" : "false");
+      sessionStorage.setItem("ompower_user_limited", ehLimitadoPlanilha ? "true" : "false");
+      sessionStorage.setItem("ompower_user_liberado_blocos", (!ehAdmPlanilha && ehLiberadoPlanilha) ? "true" : "false");
+      aplicarVisibilidadeAdmin(ehAdmPlanilha, ehLimitadoPlanilha, ehLiberadoPlanilha);
+    }
+
+    function usuarioEstaEditandoAlgo() {
+      const modalAberto = document.getElementById("edit-modal-overlay")?.style.display === "flex";
+      const temLotePendente = Array.isArray(itensLoteEntrada) && itensLoteEntrada.length > 0;
+      const ativo = document.activeElement;
+      const digitandoEmFormulario = ativo && ["INPUT", "SELECT", "TEXTAREA"].includes(ativo.tagName) && !ativo.id?.startsWith("filtro-");
+      return modalAberto || temLotePendente || digitandoEmFormulario;
+    }
+
+    async function verificarAcessoEmSegundoPlano() {
+      if (!usuarioLogado || !obterTokenAtivo() || !APPS_SCRIPT_URL || deslogandoPorRevogacao || syncEmAndamento) return;
+      syncEmAndamento = true;
+      try {
+        const json = await (await fetch(montarUrlGetGAS(), { redirect: "follow" })).json();
+
+        if (json.status !== "sucesso") {
+          tratarErroRespostaGAS(json.mensagem);
+          return;
+        }
+
+        if (!usuarioEstaAtivoNaLista(json.usuarios)) {
+          encerrarPorAcessoRevogado();
+          return;
+        }
+
+        const novoHash = gerarHashDados(json);
+        if (novoHash !== ultimoHashDados) {
+          ultimoHashDados = novoHash;
+          aplicarDadosPlanilha(json);
+          if (!usuarioEstaEditandoAlgo()) {
+            renderizacaoPendenteBg = false;
+            atualizarInterfaceCompleta();
+          } else {
+            renderizacaoPendenteBg = true;
+          }
+          document.getElementById("sync-status").textContent =
+            `🔄 Atualizado em 2º plano às ${new Date().toLocaleTimeString("pt-BR")}`;
+        } else if (renderizacaoPendenteBg && !usuarioEstaEditandoAlgo()) {
+          renderizacaoPendenteBg = false;
+          atualizarInterfaceCompleta();
+        }
+      } catch (err) {
+        // Ignora falhas momentâneas de rede na checagem silenciosa
+      } finally {
+        syncEmAndamento = false;
+      }
+    }
+
+    function iniciarMonitoramentoAcesso() {
+      if (intervaloVerificacaoAcesso) clearInterval(intervaloVerificacaoAcesso);
+      intervaloVerificacaoAcesso = setInterval(verificarAcessoEmSegundoPlano, INTERVALO_SYNC_BG_MS);
+    }
+
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible" && usuarioLogado) {
+        verificarAcessoEmSegundoPlano();
+      }
+    });
+
+    window.addEventListener("focus", () => {
+      if (usuarioLogado) {
+        if (renderizacaoPendenteBg && !usuarioEstaEditandoAlgo()) {
+          renderizacaoPendenteBg = false;
+          atualizarInterfaceCompleta();
+        }
+        verificarAcessoEmSegundoPlano();
+      }
+    });
+
+    function iniciarSessao(email, adminFlag = false, token = "", limitedFlag = false, liberadoBlocosFlag = false) {
+      usuarioLogado = String(email || "").toLowerCase().trim();
+      tokenSessao = String(token || obterTokenAtivo() || "").trim();
+      deslogandoPorRevogacao = false;
+      ultimoHashDados = "";
+      renderizacaoPendenteBg = false;
+      aplicarVisibilidadeAdmin(adminFlag, limitedFlag, liberadoBlocosFlag);
+      document.getElementById("usuario-logado-label").textContent = usuarioLogado;
+      document.getElementById("login-screen").style.display = "none";
+      document.getElementById("app-container").style.display = "flex";
+      iniciarMonitoramentoAcesso();
+      carregarDadosPlanilha(false);
+    }
+
+    async function sair(notificarServidor = true) {
+      if (intervaloVerificacaoAcesso) {
+        clearInterval(intervaloVerificacaoAcesso);
+        intervaloVerificacaoAcesso = null;
+      }
+      const tokenAtual = obterTokenAtivo();
+      const emailAtual = usuarioLogado;
+
+      if (notificarServidor && tokenAtual && emailAtual) {
+        try {
+          await enviarPostGAS({
+            acao: "LOGOUT",
+            usuarioEmail: emailAtual,
+            token: tokenAtual
+          });
+        } catch (e) {}
+      }
+
+      limparSessaoStorage();
+      tokenSessao = "";
+      aplicarVisibilidadeAdmin(false, false, false);
+      location.reload();
+    }
+
+    function alternarTema() {
+      document.body.classList.toggle("dark-mode");
+      localStorage.setItem("ompower_dark_mode", document.body.classList.contains("dark-mode"));
+    }
+
+    function mudarAba(abaId, btn) {
+      if (abaId === "usuarios" && !isAdmin) return;
+      if (abaId === "historico" && !temControleTotalBlocos()) return;
+      document.querySelectorAll(".tab-section").forEach(sec => {
+        sec.classList.remove("active");
+        if (sec.id === "tab-usuarios" || sec.id === "tab-historico") sec.style.display = "none";
+      });
+      document.querySelectorAll(".nav-btn").forEach(b => b.classList.remove("active"));
+      const alvo = document.getElementById("tab-" + abaId);
+      alvo.classList.add("active");
+      if (abaId === "usuarios" || abaId === "historico") alvo.style.display = "block";
+      btn.classList.add("active");
+
+      const titulos = {
+        "visao-geral": "Visão Geral do Estoque", "cadastro": "Cadastro de Materiais",
+        "entrada": "Entrada de Materiais", "saida": "Saída / Requisição de Materiais",
+        "inventario": "Inventário Físico", "historico": "Histórico & Auditoria",
+        "usuarios": "Usuários & Acessos"
+      };
+      document.getElementById("page-title").textContent = titulos[abaId] || "Almoxarifado";
+      if (renderizacaoPendenteBg && !usuarioEstaEditandoAlgo()) {
+        renderizacaoPendenteBg = false;
+        atualizarInterfaceCompleta();
+      }
+    }
+
+    function mostrarLoading(ativo, texto = "Sincronizando...") {
+      document.getElementById("loading-text").textContent = texto;
+      document.getElementById("loading-overlay").style.display = ativo ? "flex" : "none";
+    }
+
+    function normalizarTexto(valor) {
+      return String(valor || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+    }
+
+    function temControleTotalBlocos() {
+      return isAdmin || acessoLiberadoBlocos;
+    }
+
+    function podeOperarEscopo(tipo) {
+      const op = String(tipo || "").toUpperCase().trim();
+      if (op === "USUARIOS" || op === "ADMIN") {
+        if (!isAdmin) {
+          alert("Somente ADM pode acessar ou alterar Usuários & Acessos.");
+          return false;
+        }
+        return true;
+      }
+      if (BLOCOS_CONTROLE_ADM.includes(op)) {
+        return true;
+      }
+      return true;
+    }
+
+    function podeExecutarAcaoSensivel(acaoDescricao = "editar, remover ou devolver") {
+      if (!temControleTotalBlocos()) {
+        alert(`Somente ADM (ou usuário com acesso liberado) pode ${acaoDescricao}.`);
+        return false;
+      }
+      return true;
+    }
+
+    // EDIÇÃO E REMOÇÃO
+    function abrirModalEdicaoCadastro(codigo) {
+      if (!podeExecutarAcaoSensivel("editar cadastros")) return;
+      const item = buscarItem(codigo);
+      if (!item) return;
+
+      contextoEdicao = { modo: "CADASTRO", codigoOriginal: item.codigo };
+      document.getElementById("edit-modal-titulo").textContent = `Editar Cadastro — ${item.codigo}`;
+      const grid = document.getElementById("edit-campos-grid");
+      const devContainer = document.getElementById("edit-devolucao-container");
+      if (devContainer) devContainer.innerHTML = "";
+
+      grid.innerHTML = `
+        <div class="form-group"><label>Código do Item *</label><input type="text" id="edit-cad-codigo" value="${item.codigo}" required /></div>
+        <div class="form-group"><label>Descrição do Material *</label><input type="text" id="edit-cad-material" value="${item.material}" required /></div>
+        <div class="form-group">
+          <label>Unidade *</label>
+          <select id="edit-cad-unidade" required>
+            ${["UN","PC","PAR","CX","JG","MT","KG","LT"].map(u => `<option value="${u}" ${item.unidade === u ? "selected" : ""}>${u}</option>`).join("")}
+          </select>
+        </div>
+        <div class="form-group"><label>Fornecedor Padrão</label><input type="text" id="edit-cad-fornecedor" value="${item.fornecedor || ""}" /></div>
+        <div class="form-group"><label>Valor Unitário (R$)</label><input type="number" step="0.01" min="0" id="edit-cad-valor" value="${item.valorUnitario}" /></div>
+        <div class="form-group"><label>Estoque Mínimo *</label><input type="number" min="0" id="edit-cad-minimo" value="${item.estoqueMinimo}" required /></div>
+      `;
+      desativarSugestoesNavegador(grid);
+      document.getElementById("edit-modal-overlay").style.display = "flex";
+    }
+
+    async function removerCadastro(codigo) {
+      if (!podeExecutarAcaoSensivel("remover cadastros")) return;
+      const item = buscarItem(codigo);
+      if (!item) return;
+      if (!confirm(`Tem certeza que deseja remover o cadastro do item ${item.codigo} — ${item.material}?`)) return;
+
+      mostrarLoading(true, "Removendo cadastro...");
+      try {
+        const resultado = await enviarPostGAS({
+          usuarioEmail: usuarioLogado,
+          acao: "REMOVER_CADASTRO",
+          tipoOperacao: "REMOVER_CADASTRO",
+          codigo: item.codigo,
+          data: new Date().toISOString().split("T")[0]
+        });
+        if (resultado.status === "sucesso") {
+          alert("✅ " + (resultado.mensagem || "Cadastro removido com sucesso!"));
+          await carregarDadosPlanilha(false);
+        } else {
+          if (tratarErroRespostaGAS(resultado.mensagem)) return;
+          alert("❌ Erro: " + (resultado.mensagem || "Não foi possível remover o cadastro."));
+        }
+      } catch (err) {
+        console.error(err);
+        alert("Erro de comunicação ao remover cadastro no Google Sheets.");
+      } finally {
+        mostrarLoading(false);
+      }
+    }
+
+    function abrirModalEdicaoMovimentacao(indiceMov) {
+      const mov = listaMovimentacoes[indiceMov];
+      if (!mov) return;
+      if (mov.tipoOperacao === "CADASTRO") { abrirModalEdicaoCadastro(mov.codigo); return; }
+      if (!podeExecutarAcaoSensivel("editar movimentações")) return;
+      if (mov.tipoOperacao !== "ENTRADA" && mov.tipoOperacao !== "SAIDA") {
+        alert("A edição está disponível para Cadastro, Entrada e Saída.");
+        return;
+      }
+
+      contextoEdicao = { modo: mov.tipoOperacao, linhaPlanilha: mov.linhaPlanilha, registroOriginal: { ...mov } };
+      document.getElementById("edit-modal-titulo").textContent = `Editar ${mov.tipoOperacao} — ${mov.codigo}`;
+      const grid = document.getElementById("edit-campos-grid");
+      const devContainer = document.getElementById("edit-devolucao-container");
+      if (devContainer) devContainer.innerHTML = "";
+
+      if (mov.tipoOperacao === "ENTRADA") {
+        grid.innerHTML = `
+          <div class="form-group"><label>Código</label><input type="text" id="edit-mov-codigo" value="${mov.codigo}" readonly /></div>
+          <div class="form-group"><label>Material</label><input type="text" id="edit-mov-material" value="${mov.material}" readonly /></div>
+          <div class="form-group"><label>Quantidade Entrada *</label><input type="number" min="1" id="edit-mov-qtd" value="${mov.quantidade}" required /></div>
+          <div class="form-group"><label>Valor Total (R$)</label><input type="number" step="0.01" min="0" id="edit-mov-valor-total" value="${mov.valorTotal}" /></div>
+          <div class="form-group"><label>Pedido de Compra (PO)</label><input type="text" id="edit-mov-po" value="${mov.po || ""}" /></div>
+          <div class="form-group"><label>Nota Fiscal (NF)</label><input type="text" id="edit-mov-nf" value="${mov.nf || ""}" /></div>
+          <div class="form-group"><label>Fornecedor</label><input type="text" id="edit-mov-fornecedor" value="${mov.fornecedor || ""}" /></div>
+          <div class="form-group"><label>Party Number</label><input type="text" id="edit-mov-party-number" value="${mov.partyNumber || ""}" /></div>
+          <div class="form-group"><label>Classificação</label><input type="text" id="edit-mov-classificacao" value="${mov.classificacao || ""}" /></div>
+          <div class="form-group"><label>Destinatário</label><input type="text" id="edit-mov-destinatario" value="${mov.destinatario || ""}" /></div>
+          <div class="form-group"><label>Setor</label><input type="text" id="edit-mov-setor" value="${mov.setor || ""}" /></div>
+          <div class="form-group"><label>Aplicação</label><input type="text" id="edit-mov-aplicacao" value="${mov.aplicacao || ""}" /></div>
+          <div class="form-group"><label>Local Armazenado</label><input type="text" id="edit-mov-local-armazenado" value="${mov.localArmazenado || ""}" /></div>
+          <div class="form-group"><label>Data da Entrada *</label><input type="date" id="edit-mov-data" value="${mov.dataOperacao}" required /></div>
+        `;
+      } else {
+        grid.innerHTML = `
+          <div class="form-group"><label>Número da Requisição *</label><input type="text" id="edit-mov-requisicao" value="${mov.numeroRequisicao || ""}" required /></div>
+          <div class="form-group"><label>Código</label><input type="text" id="edit-mov-codigo" value="${mov.codigo}" readonly /></div>
+          <div class="form-group"><label>Material</label><input type="text" id="edit-mov-material" value="${mov.material}" readonly /></div>
+          <div class="form-group"><label>Quantidade Retirada *</label><input type="number" min="1" id="edit-mov-qtd" value="${mov.quantidade}" required /></div>
+          <div class="form-group"><label>Colaborador Solicitante *</label><input type="text" id="edit-mov-colaborador" value="${mov.colaborador || ""}" required /></div>
+          <div class="form-group">
+            <label>Setor / Área *</label>
+            <select id="edit-mov-setor" required>
+              ${["Manutenção Mecânica","Manutenção Elétrica","Instrumentação","Operação","HSE / Segurança","Administrativo"]
+                .map(s => `<option value="${s}" ${mov.setor === s ? "selected" : ""}>${s}</option>`).join("")}
+            </select>
+          </div>
+          <div class="form-group"><label>Data da Saída *</label><input type="date" id="edit-mov-data" value="${mov.dataOperacao}" required /></div>
+        `;
+
+        if (devContainer) {
+          devContainer.innerHTML = `
+            <div class="devolucao-box">
+              <div style="font-size: 13px; font-weight: 700; margin-bottom: 10px;">↩️ Devolver Material para o Estoque</div>
+              <div class="form-grid" style="align-items: end;">
+                <div class="form-group">
+                  <label>Quantidade a Devolver (Máx: ${mov.quantidade})</label>
+                  <input type="number" min="1" max="${mov.quantidade}" id="edit-devolver-qtd" value="${mov.quantidade}" />
+                </div>
+                <div class="form-group">
+                  <button type="button" class="btn btn-success" style="justify-content: center;" onclick="devolverSaidaParaEstoque()">
+                    ↩️ Devolver para Estoque
+                  </button>
+                </div>
+              </div>
+            </div>
+          `;
+          desativarSugestoesNavegador(devContainer);
+        }
+      }
+      desativarSugestoesNavegador(grid);
+      document.getElementById("edit-modal-overlay").style.display = "flex";
+    }
+
+    async function devolverSaidaParaEstoque() {
+      if (!contextoEdicao || contextoEdicao.modo !== "SAIDA" || !podeExecutarAcaoSensivel("devolver material para o estoque")) return;
+
+      const orig = contextoEdicao.registroOriginal;
+      const qtdDevolver = Number(document.getElementById("edit-devolver-qtd")?.value) || 0;
+
+      if (qtdDevolver <= 0 || qtdDevolver > orig.quantidade) {
+        alert(`Informe uma quantidade válida para devolução (entre 1 e ${orig.quantidade}).`);
+        return;
+      }
+
+      if (!confirm(`Confirmar a devolução de ${qtdDevolver} unidade(s) de ${orig.codigo} — ${orig.material} para o estoque?`)) return;
+
+      const qtdRestante = orig.quantidade - qtdDevolver;
+      const payload = qtdRestante === 0
+        ? {
+            usuarioEmail: usuarioLogado,
+            acao: "REMOVER_MOVIMENTACAO",
+            tipoOperacao: "REMOVER_SAIDA",
+            linhaPlanilha: contextoEdicao.linhaPlanilha,
+            registroOriginal: orig,
+            codigo: orig.codigo,
+            data: new Date().toISOString().split("T")[0]
+          }
+        : {
+            usuarioEmail: usuarioLogado,
+            acao: "EDITAR_MOVIMENTACAO",
+            tipoOperacao: "EDITAR_SAIDA",
+            linhaPlanilha: contextoEdicao.linhaPlanilha,
+            registroOriginal: orig,
+            numeroRequisicao: orig.numeroRequisicao || "",
+            codigo: orig.codigo,
+            material: orig.material,
+            quantidade: qtdRestante,
+            colaborador: orig.colaborador || "",
+            setor: orig.setor || "",
+            data: orig.dataOperacao
+          };
+
+      mostrarLoading(true, "Devolvendo material para o estoque...");
+      try {
+        const resultado = await enviarPostGAS(payload);
+        if (resultado.status === "sucesso") {
+          fecharModalEdicao();
+          alert(`✅ Devolução de ${qtdDevolver} unidade(s) realizada com sucesso! Saldo atualizado no estoque.`);
+          await carregarDadosPlanilha(false);
+        } else {
+          if (tratarErroRespostaGAS(resultado.mensagem)) return;
+          alert("❌ Erro: " + (resultado.mensagem || "Não foi possível devolver o material para o estoque."));
+        }
+      } catch (err) {
+        console.error(err);
+        alert("Erro de comunicação ao devolver material no Google Sheets.");
+      } finally {
+        mostrarLoading(false);
+      }
+    }
+
+    async function removerMovimentacao(indiceMov) {
+      const mov = listaMovimentacoes[indiceMov];
+      if (!mov) return;
+      if (mov.tipoOperacao === "CADASTRO") { await removerCadastro(mov.codigo); return; }
+      if (!podeExecutarAcaoSensivel("remover movimentações")) return;
+      if (mov.tipoOperacao !== "ENTRADA" && mov.tipoOperacao !== "SAIDA") {
+        alert("A remoção está disponível para Cadastro, Entrada e Saída.");
+        return;
+      }
+      if (!confirm(`Tem certeza que deseja remover este registro de ${mov.tipoOperacao} (${mov.codigo} — Qtd: ${mov.quantidade})?`)) return;
+
+      mostrarLoading(true, "Removendo movimentação...");
+      try {
+        const resultado = await enviarPostGAS({
+          usuarioEmail: usuarioLogado,
+          acao: "REMOVER_MOVIMENTACAO",
+          tipoOperacao: mov.tipoOperacao === "ENTRADA" ? "REMOVER_ENTRADA" : "REMOVER_SAIDA",
+          linhaPlanilha: mov.linhaPlanilha,
+          registroOriginal: { ...mov },
+          codigo: mov.codigo,
+          data: new Date().toISOString().split("T")[0]
+        });
+        if (resultado.status === "sucesso") {
+          alert("✅ " + (resultado.mensagem || "Movimentação removida com sucesso!"));
+          await carregarDadosPlanilha(false);
+        } else {
+          if (tratarErroRespostaGAS(resultado.mensagem)) return;
+          alert("❌ Erro: " + (resultado.mensagem || "Não foi possível remover a movimentação."));
+        }
+      } catch (err) {
+        console.error(err);
+        alert("Erro de comunicação ao remover movimentação no Google Sheets.");
+      } finally {
+        mostrarLoading(false);
+      }
+    }
+
+    function fecharModalEdicao() {
+      contextoEdicao = null;
+      const devContainer = document.getElementById("edit-devolucao-container");
+      if (devContainer) devContainer.innerHTML = "";
+      document.getElementById("edit-modal-overlay").style.display = "none";
+      if (renderizacaoPendenteBg && !usuarioEstaEditandoAlgo()) {
+        renderizacaoPendenteBg = false;
+        atualizarInterfaceCompleta();
+      }
+    }
+
+    async function salvarEdicaoRegistro(event) {
+      event.preventDefault();
+      if (!contextoEdicao || !podeExecutarAcaoSensivel("salvar alterações")) return;
+
+      let payload = { usuarioEmail: usuarioLogado, data: new Date().toISOString().split("T")[0] };
+
+      mostrarLoading(true, "Salvando alterações...");
+      try {
+        if (contextoEdicao.modo === "CADASTRO") {
+          payload = {
+            ...payload, acao: "EDITAR_CADASTRO", tipoOperacao: "EDITAR_CADASTRO",
+            codigoOriginal: contextoEdicao.codigoOriginal,
+            codigo: document.getElementById("edit-cad-codigo").value.trim().toUpperCase(),
+            material: document.getElementById("edit-cad-material").value.trim(),
+            unidade: document.getElementById("edit-cad-unidade").value,
+            fornecedor: document.getElementById("edit-cad-fornecedor").value.trim(),
+            valor: Number(document.getElementById("edit-cad-valor").value) || 0,
+            minimo: Number(document.getElementById("edit-cad-minimo").value) || 0
+          };
+        } else if (contextoEdicao.modo === "ENTRADA") {
+          const orig = contextoEdicao.registroOriginal;
+          const nfEditada = document.getElementById("edit-mov-nf").value.trim();
+
+          payload = {
+            ...payload, acao: "EDITAR_MOVIMENTACAO", tipoOperacao: "EDITAR_ENTRADA",
+            linhaPlanilha: contextoEdicao.linhaPlanilha, registroOriginal: orig,
+            codigo: orig.codigo, material: orig.material,
+            quantidade: Number(document.getElementById("edit-mov-qtd").value),
+            valorTotal: Number(document.getElementById("edit-mov-valor-total").value) || 0,
+            po: document.getElementById("edit-mov-po").value.trim(),
+            nf: nfEditada,
+            fornecedor: document.getElementById("edit-mov-fornecedor").value.trim(),
+            partyNumber: document.getElementById("edit-mov-party-number").value.trim(),
+            classificacao: document.getElementById("edit-mov-classificacao").value.trim(),
+            destinatario: document.getElementById("edit-mov-destinatario").value.trim(),
+            setor: document.getElementById("edit-mov-setor").value.trim(),
+            aplicacao: document.getElementById("edit-mov-aplicacao").value.trim(),
+            localArmazenado: document.getElementById("edit-mov-local-armazenado").value.trim(),
+            data: document.getElementById("edit-mov-data").value
+          };
+        } else if (contextoEdicao.modo === "SAIDA") {
+          const orig = contextoEdicao.registroOriginal;
+          payload = {
+            ...payload, acao: "EDITAR_MOVIMENTACAO", tipoOperacao: "EDITAR_SAIDA",
+            linhaPlanilha: contextoEdicao.linhaPlanilha, registroOriginal: orig,
+            numeroRequisicao: document.getElementById("edit-mov-requisicao").value.trim(),
+            codigo: orig.codigo, material: orig.material,
+            quantidade: Number(document.getElementById("edit-mov-qtd").value),
+            colaborador: document.getElementById("edit-mov-colaborador").value.trim(),
+            setor: document.getElementById("edit-mov-setor").value,
+            data: document.getElementById("edit-mov-data").value
+          };
+        }
+
+        const resultado = await enviarPostGAS(payload);
+        if (resultado.status === "sucesso") {
+          fecharModalEdicao();
+          alert("✅ " + (resultado.mensagem || "Registro atualizado com sucesso!"));
+          await carregarDadosPlanilha(false);
+        } else {
+          if (tratarErroRespostaGAS(resultado.mensagem)) return;
+          alert("❌ Erro: " + (resultado.mensagem || "Não foi possível salvar a edição."));
+        }
+      } catch (err) {
+        console.error(err);
+        alert("Erro de comunicação ao salvar edição no Google Sheets: " + err.message);
+      } finally {
+        mostrarLoading(false);
+      }
+    }
+
+    // CONSOLIDAÇÃO E EXPORTAÇÃO
+    function obterEntradasPorCodigo(codigo) {
+      const codNorm = String(codigo).trim().toUpperCase();
+      return listaMovimentacoes.filter(m => m.tipoOperacao === "ENTRADA" && String(m.codigo).trim().toUpperCase() === codNorm);
+    }
+
+    function obterCombinacoesUnicasNFPOFornecedor(codigo, fallbackFornecedor = "") {
+      const entradas = obterEntradasPorCodigo(codigo);
+      const mapaUnico = new Map();
+
+      entradas.forEach(m => {
+        const fornecedor = String(m.fornecedor || fallbackFornecedor || "").trim();
+        const partyNumber = String(m.partyNumber || "").trim();
+        const po = String(m.po || "").trim();
+        const nf = String(m.nf || "").trim();
+        const classificacao = String(m.classificacao || "").trim();
+        const destinatario = String(m.destinatario || "").trim();
+        const setor = String(m.setor || "").trim();
+        const aplicacao = String(m.aplicacao || "").trim();
+        const localArmazenado = String(m.localArmazenado || "").trim();
+        const qtdEntrada = Number(m.quantidade) || 0;
+        const chave = `${nf.toUpperCase()}|${po.toUpperCase()}|${fornecedor.toUpperCase()}|${partyNumber.toUpperCase()}|${classificacao.toUpperCase()}|${destinatario.toUpperCase()}|${setor.toUpperCase()}|${aplicacao.toUpperCase()}|${localArmazenado.toUpperCase()}`;
+
+        if (!mapaUnico.has(chave)) {
+          mapaUnico.set(chave, { nf, po, fornecedor, partyNumber, classificacao, destinatario, setor, aplicacao, localArmazenado, qtdEntrada });
+        } else {
+          const reg = mapaUnico.get(chave);
+          reg.qtdEntrada += qtdEntrada;
+        }
+      });
+
+      if (mapaUnico.size === 0) {
+        return [{
+          nf: "", po: "", fornecedor: String(fallbackFornecedor || "").trim(), partyNumber: "",
+          classificacao: "", destinatario: "", setor: "", aplicacao: "", localArmazenado: "", qtdEntrada: 0
+        }];
+      }
+      return Array.from(mapaUnico.values());
+    }
+
+    function obterDadosSaldoEstoque() {
+      const linhas = [];
+      listaEstoque.forEach(item => {
+        let status = "Normal";
+        if (item.saldoAtual <= 0) status = "Zerado";
+        else if (item.saldoAtual <= item.estoqueMinimo) status = "Repor";
+
+        obterCombinacoesUnicasNFPOFornecedor(item.codigo, item.fornecedor).forEach(c => {
+          linhas.push({
+            "Código": item.codigo, "Material": item.material, "Unidade": item.unidade,
+            "Fornecedor": c.fornecedor, "Party Number": c.partyNumber, "PO": c.po, "NF": c.nf,
+            "Classificação": c.classificacao, "Destinatário": c.destinatario, "Setor": c.setor, "Aplicação": c.aplicacao,
+            "Local Armazenado": c.localArmazenado,
+            "Qtd Entrada": c.qtdEntrada,
+            "Valor Unitário (R$)": item.valorUnitario, "Saldo Atual": item.saldoAtual,
+            "Estoque Mínimo": item.estoqueMinimo,
+            "Valor Total em Estoque (R$)": Number((item.saldoAtual * item.valorUnitario).toFixed(2)),
+            "Status": status
+          });
+        });
+      });
+      return linhas;
+    }
+
+    function obterDadosCadastro() {
+      const linhas = [];
+      listaEstoque.forEach(item => {
+        obterCombinacoesUnicasNFPOFornecedor(item.codigo, item.fornecedor).forEach(c => {
+          linhas.push({
+            "Código": item.codigo, "Material": item.material, "Unidade": item.unidade,
+            "Fornecedor": c.fornecedor, "Party Number": c.partyNumber, "PO": c.po, "NF": c.nf, "Qtd Entrada": c.qtdEntrada,
+            "Valor Unitário Cadastrado (R$)": item.valorUnitario,
+            "Estoque Mínimo": item.estoqueMinimo, "Saldo Atual": item.saldoAtual
+          });
+        });
+      });
+      return linhas;
+    }
+
+    function obterDadosInventario() {
+      const linhas = [];
+      listaMovimentacoes.filter(m => m.tipoOperacao === "INVENTARIO").forEach(m => {
+        const itemCad = buscarItem(m.codigo);
+        obterCombinacoesUnicasNFPOFornecedor(m.codigo, itemCad?.fornecedor || "").forEach(c => {
+          linhas.push({
+            "Data da Contagem": m.dataOperacao, "Código": m.codigo, "Material": m.material,
+            "Saldo no Sistema": m.saldoSistema, "Contagem Física": m.contagemFisica,
+            "Diferença (Físico - Sistema)": m.diferenca, "Quantidade Ajustada": m.quantidade,
+            "PO": c.po, "NF": c.nf, "Fornecedor": c.fornecedor, "Party Number": c.partyNumber, "Qtd Entrada": c.qtdEntrada,
+            "Responsável": m.responsavel
+          });
+        });
+      });
+      return linhas;
+    }
+
+    function obterDadosHistoricoCompleto() {
+      return listaMovimentacoes.map(m => {
+        const itemCad = buscarItem(m.codigo);
+        return {
+          "Data da Operação": m.dataOperacao, "Tipo de Operação": m.tipoOperacao,
+          "Número da Requisição": m.numeroRequisicao || "",
+          "Código": m.codigo, "Material": m.material, "Unidade": itemCad?.unidade || "UN",
+          "Quantidade": m.quantidade, "Pedido de Compra (PO)": m.po || "",
+          "Nota Fiscal (NF)": m.nf || "", "Fornecedor": m.fornecedor || itemCad?.fornecedor || "",
+          "Party Number": m.partyNumber || "",
+          "Classificação": m.classificacao || "", "Destinatário": m.destinatario || "",
+          "Setor / Área": m.setor || "", "Aplicação": m.aplicacao || "",
+          "Local Armazenado": m.localArmazenado || "",
+          "Valor Unitário Cadastro (R$)": itemCad?.valorUnitario ?? 0, "Valor Total (R$)": m.valorTotal,
+          "Colaborador Solicitante": m.colaborador || "",
+          "Saldo no Sistema": m.saldoSistema, "Contagem Física": m.contagemFisica,
+          "Diferença": m.diferenca, "Responsável": m.responsavel
+        };
+      });
+    }
+
+    function exportarExcelPorCategoria() {
+      if (typeof XLSX === "undefined") {
+        alert("Biblioteca de exportação Excel não carregada. Verifique sua conexão com a internet.");
+        return;
+      }
+      const categoria = document.getElementById("categoria-download-excel")?.value || "TUDO";
+      const wb = XLSX.utils.book_new();
+      const dataHoje = new Date().toISOString().split("T")[0];
+      const adicionarAba = (dados, nomeAba) => XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(dados.length ? dados : [{}]), nomeAba);
+
+      let sufixoArquivo = "Completo";
+      if (categoria === "SALDO_ESTOQUE") { adicionarAba(obterDadosSaldoEstoque(), "Saldo de Estoque"); sufixoArquivo = "Saldo_de_Estoque"; }
+      else if (categoria === "INVENTARIO") { adicionarAba(obterDadosInventario(), "Inventario"); sufixoArquivo = "Inventario"; }
+      else if (categoria === "HISTORICO") { adicionarAba(obterDadosHistoricoCompleto(), "Historico"); sufixoArquivo = "Historico"; }
+      else if (categoria === "CADASTRO") { adicionarAba(obterDadosCadastro(), "Cadastro"); sufixoArquivo = "Cadastro"; }
+      else {
+        adicionarAba(obterDadosSaldoEstoque(), "Saldo de Estoque");
+        adicionarAba(obterDadosInventario(), "Inventario");
+        adicionarAba(obterDadosHistoricoCompleto(), "Historico");
+        adicionarAba(obterDadosCadastro(), "Cadastro");
+        sufixoArquivo = "Categorias_Completas";
+      }
+      XLSX.writeFile(wb, `MSC_${sufixoArquivo}_${dataHoje}.xlsx`);
+    }
+
+    function obterSaidasFiltradasParaExportacao() {
+      const busca = (document.getElementById("filtro-sai-lista")?.value || "").toLowerCase().trim();
+      return listaMovimentacoes.filter(m => {
+        if (m.tipoOperacao !== "SAIDA") return false;
+        if (!busca) return true;
+        const colab = String(m.colaborador || "").toLowerCase();
+        const req = String(m.numeroRequisicao || "").toLowerCase();
+        return colab.includes(busca) || req.includes(busca);
+      });
+    }
+
+    function exportarMovimentacaoColaboradorExcel() {
+      if (typeof XLSX === "undefined") {
+        alert("Biblioteca de exportação Excel não carregada. Verifique sua conexão com a internet.");
+        return;
+      }
+      const saidas = obterSaidasFiltradasParaExportacao();
+      if (!saidas.length) {
+        alert("Nenhuma movimentação de saída encontrada para exportar.");
+        return;
+      }
+
+      const dados = saidas.map(m => {
+        const itemCad = buscarItem(m.codigo);
+        return {
+          "Data": m.dataOperacao,
+          "Nº Requisição": m.numeroRequisicao || "",
+          "Código": m.codigo,
+          "Material": m.material,
+          "Unidade": itemCad?.unidade || "UN",
+          "Qtd Retirada": m.quantidade,
+          "Colaborador": m.colaborador || "",
+          "Setor / Área": m.setor || "",
+          "Responsável": m.responsavel || ""
+        };
+      });
+
+      const filtroTexto = (document.getElementById("filtro-sai-lista")?.value || "").trim();
+      const sufixo = filtroTexto
+        ? filtroTexto.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 30)
+        : "Colaboradores";
+      const dataHoje = new Date().toISOString().split("T")[0];
+
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(dados), "Saidas_Colaborador");
+      XLSX.writeFile(wb, `MSC_Movimentacao_${sufixo}_${dataHoje}.xlsx`);
+    }
+
+    function exportarMovimentacaoColaboradorPDF() {
+      if (!window.jspdf || !window.jspdf.jsPDF) {
+        alert("Biblioteca de exportação PDF não carregada. Verifique sua conexão com a internet.");
+        return;
+      }
+      const saidas = obterSaidasFiltradasParaExportacao();
+      if (!saidas.length) {
+        alert("Nenhuma movimentação de saída encontrada para exportar.");
+        return;
+      }
+
+      const { jsPDF } = window.jspdf;
+      const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
+      const filtroTexto = (document.getElementById("filtro-sai-lista")?.value || "").trim();
+      const dataHoje = new Date().toISOString().split("T")[0];
+
+      doc.setFontSize(14);
+      doc.setTextColor(15, 23, 42);
+      doc.text("MSC - Relatório de Movimentação de Saída / Colaborador", 14, 15);
+
+      doc.setFontSize(9.5);
+      doc.setTextColor(100, 116, 139);
+      const subtitulo = filtroTexto
+        ? `Filtro aplicado: "${filtroTexto}" | Registros: ${saidas.length} | Emitido em: ${new Date().toLocaleString("pt-BR")}`
+        : `Todos os registros de saída | Total: ${saidas.length} | Emitido em: ${new Date().toLocaleString("pt-BR")}`;
+      doc.text(subtitulo, 14, 21);
+
+      const colunas = ["Data", "Nº Requisição", "Código", "Material", "Qtd", "Colaborador", "Setor / Área", "Responsável"];
+      const linhas = saidas.map(m => [
+        m.dataOperacao || "-",
+        m.numeroRequisicao || "-",
+        m.codigo || "-",
+        m.material || "-",
+        String(m.quantidade ?? 0),
+        m.colaborador || "-",
+        m.setor || "-",
+        m.responsavel || "-"
+      ]);
+
+      doc.autoTable({
+        head: [colunas],
+        body: linhas,
+        startY: 26,
+        styles: { fontSize: 8.5, cellPadding: 2.5 },
+        headStyles: { fillColor: [37, 99, 235], textColor: 255, fontStyle: "bold" },
+        alternateRowStyles: { fillColor: [248, 250, 252] }
+      });
+
+      const sufixo = filtroTexto
+        ? filtroTexto.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 30)
+        : "Colaboradores";
+      doc.save(`MSC_Movimentacao_${sufixo}_${dataHoje}.pdf`);
+    }
+
+    // LEITURA E SINCRONIZAÇÃO VIA GET
+    async function carregarDadosPlanilha(silencioso = false) {
+      if (!APPS_SCRIPT_URL) {
+        document.getElementById("sync-status").textContent = "⚠️ Configure a APPS_SCRIPT_URL no código HTML para conectar à planilha.";
+        return;
+      }
+      if (syncEmAndamento) return;
+
+      syncEmAndamento = true;
+      if (!silencioso) mostrarLoading(true, "Carregando estoque atualizado...");
+      try {
+        const json = await (await fetch(montarUrlGetGAS(), { redirect: "follow" })).json();
+
+        if (json.status !== "sucesso") {
+          if (tratarErroRespostaGAS(json.mensagem)) return;
+          if (!silencioso) alert("Erro ao ler planilha: " + (json.mensagem || "Acesso negado."));
+          return;
+        }
+
+        if (!usuarioEstaAtivoNaLista(json.usuarios)) {
+          encerrarPorAcessoRevogado();
+          return;
+        }
+
+        ultimoHashDados = gerarHashDados(json);
+        renderizacaoPendenteBg = false;
+        aplicarDadosPlanilha(json);
+        atualizarInterfaceCompleta();
+        document.getElementById("sync-status").textContent = `✅ Sincronizado com Google Sheets às ${new Date().toLocaleTimeString("pt-BR")}`;
+      } catch (err) {
+        console.error(err);
+        document.getElementById("sync-status").textContent = "❌ Falha na comunicação com o Google Apps Script.";
+      } finally {
+        syncEmAndamento = false;
+        if (!silencioso) mostrarLoading(false);
+      }
+    }
+
+    // RENDERIZAÇÃO
+    function atualizarInterfaceCompleta() {
+      document.getElementById("kpi-total-itens").textContent = listaEstoque.length;
+      const totalUnidades = listaEstoque.reduce((acc, item) => acc + item.saldoAtual, 0);
+      const valorTotal = listaEstoque.reduce((acc, item) => acc + (item.saldoAtual * item.valorUnitario), 0);
+      const criticos = listaEstoque.filter(item => item.saldoAtual <= item.estoqueMinimo).length;
+
+      document.getElementById("kpi-total-saldo").textContent = totalUnidades.toLocaleString("pt-BR");
+      document.getElementById("kpi-valor-total").textContent = valorTotal.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+      document.getElementById("kpi-criticos").textContent = criticos;
+
+      filtrarSelectMaterial("ent-codigo", document.getElementById("filtro-ent-material")?.value || "");
+      filtrarSelectMaterial("sai-codigo", document.getElementById("filtro-sai-material")?.value || "");
+      filtrarSelectMaterial("inv-codigo", document.getElementById("filtro-inv-material")?.value || "");
+
+      renderizarTabelaEstoque();
+      renderizarListaCadastro();
+      renderizarTabelaSaidas();
+      if (temControleTotalBlocos()) {
+        popularFiltroResponsaveisHistorico();
+        renderizarTabelaHistorico();
+      }
+      if (isAdmin) renderizarTabelaUsuarios();
+    }
+
+    function filtrarSelectMaterial(selectId, termo) {
+      const select = document.getElementById(selectId);
+      if (!select) return;
+      const valorAtual = select.value;
+      const busca = termo.toLowerCase().trim();
+      const filtrados = listaEstoque.filter(item => item.codigo.toLowerCase().includes(busca) || item.material.toLowerCase().includes(busca));
+
+      select.innerHTML = `<option value="">Selecione um material (${filtrados.length})...</option>` +
+        filtrados.map(item => `<option value="${item.codigo}">${item.codigo} — ${item.material} (Saldo: ${item.saldoAtual})</option>`).join("");
+      if (filtrados.some(i => i.codigo === valorAtual)) select.value = valorAtual;
+    }
+
+    function renderizarListaCadastro() {
+      const busca = (document.getElementById("filtro-cad-existente")?.value || "").toLowerCase();
+      const tbody = document.getElementById("tbody-cadastro-lista");
+      if (!tbody) return;
+      const filtrados = listaEstoque.filter(item => item.codigo.toLowerCase().includes(busca) || item.material.toLowerCase().includes(busca));
+      const podeControlar = temControleTotalBlocos();
+
+      tbody.innerHTML = filtrados.length ? filtrados.map(item => `
+        <tr>
+          <td><strong>${item.codigo}</strong></td><td>${item.material}</td><td>${item.unidade}</td>
+          <td>${item.fornecedor || "-"}</td><td>${item.saldoAtual}</td>
+          <td style="display: flex; gap: 6px; flex-wrap: wrap;">
+            ${podeControlar
+              ? `<button type="button" class="btn btn-outline" style="padding: 5px 10px; font-size: 12px;" onclick="abrirModalEdicaoCadastro('${item.codigo.replace(/'/g, "\\'")}')">✏️ Editar</button>
+                 <button type="button" class="btn btn-danger" style="padding: 5px 10px; font-size: 12px;" onclick="removerCadastro('${item.codigo.replace(/'/g, "\\'")}')">🗑️ Remover</button>`
+              : `<span class="badge badge-low">Somente ADM</span>`
+            }
+          </td>
+        </tr>
+      `).join("") : `<tr><td colspan="6" style="text-align:center; color: var(--text-muted);">Nenhum item encontrado.</td></tr>`;
+    }
+
+    function renderizarTabelaSaidas() {
+      const busca = (document.getElementById("filtro-sai-lista")?.value || "").toLowerCase().trim();
+      const tbody = document.getElementById("tbody-saidas-lista");
+      if (!tbody) return;
+      const podeControlar = temControleTotalBlocos();
+
+      const saidasFiltradas = listaMovimentacoes
+        .map((m, idx) => ({ m, idx }))
+        .filter(({ m }) => {
+          if (m.tipoOperacao !== "SAIDA") return false;
+          if (!busca) return true;
+          const colab = String(m.colaborador || "").toLowerCase();
+          const req = String(m.numeroRequisicao || "").toLowerCase();
+          return colab.includes(busca) || req.includes(busca);
+        });
+
+      tbody.innerHTML = saidasFiltradas.length ? saidasFiltradas.map(({ m, idx }) => `
+        <tr>
+          <td>${m.dataOperacao}</td>
+          <td><strong>${m.numeroRequisicao || "-"}</strong></td>
+          <td><strong>${m.codigo}</strong></td>
+          <td>${m.material}</td>
+          <td><strong>${m.quantidade}</strong></td>
+          <td>${m.colaborador || "-"}</td>
+          <td>${m.setor || "-"}</td>
+          <td>${m.responsavel || "-"}</td>
+          <td style="display: flex; gap: 6px; flex-wrap: wrap;">
+            ${podeControlar
+              ? `<button type="button" class="btn btn-outline" style="padding: 5px 10px; font-size: 12px;" onclick="abrirModalEdicaoMovimentacao(${idx})">✏️ Editar</button>`
+              : `<span class="badge badge-low">Somente ADM</span>`
+            }
+          </td>
+        </tr>
+      `).join("") : `<tr><td colspan="9" style="text-align:center; color: var(--text-muted);">Nenhuma movimentação encontrada.</td></tr>`;
+    }
+
+    function renderizarTabelaEstoque() {
+      const busca = document.getElementById("filtro-busca").value.toLowerCase();
+      const statusFiltro = document.getElementById("filtro-status").value;
+      const tbody = document.getElementById("tbody-estoque");
+      const linhas = [];
+
+      listaEstoque.forEach(item => {
+        const matchStatus = statusFiltro === "TODOS" ||
+          (statusFiltro === "ZERADO" && item.saldoAtual <= 0) ||
+          (statusFiltro === "BAIXO" && item.saldoAtual > 0 && item.saldoAtual <= item.estoqueMinimo) ||
+          (statusFiltro === "OK" && item.saldoAtual > item.estoqueMinimo);
+        if (!matchStatus) return;
+
+        obterCombinacoesUnicasNFPOFornecedor(item.codigo, item.fornecedor).forEach(c => {
+          const fornecedorLinha = c.fornecedor || item.fornecedor || "";
+          const matchTexto = item.codigo.toLowerCase().includes(busca) || item.material.toLowerCase().includes(busca) ||
+            fornecedorLinha.toLowerCase().includes(busca) || (c.partyNumber || "").toLowerCase().includes(busca) ||
+            (c.po || "").toLowerCase().includes(busca) || (c.nf || "").toLowerCase().includes(busca) ||
+            (c.classificacao || "").toLowerCase().includes(busca) || (c.destinatario || "").toLowerCase().includes(busca) ||
+            (c.setor || "").toLowerCase().includes(busca) || (c.aplicacao || "").toLowerCase().includes(busca) ||
+            (c.localArmazenado || "").toLowerCase().includes(busca);
+          if (!matchTexto) return;
+
+          let badge = `<span class="badge badge-ok">Normal</span>`;
+          if (item.saldoAtual <= 0) badge = `<span class="badge badge-zero">Zerado</span>`;
+          else if (item.saldoAtual <= item.estoqueMinimo) badge = `<span class="badge badge-low">Repor</span>`;
+
+          linhas.push(`
+            <tr>
+              <td><strong>${item.codigo}</strong></td><td>${item.material}</td><td>${item.unidade}</td>
+              <td>${fornecedorLinha || "-"}</td><td>${c.partyNumber || "-"}</td><td>${c.po || "-"}</td><td>${c.nf || "-"}</td>
+              <td>${c.classificacao || "-"}</td><td>${c.destinatario || "-"}</td><td>${c.setor || "-"}</td><td>${c.aplicacao || "-"}</td>
+              <td>${c.localArmazenado || "-"}</td>
+              <td><strong>${c.qtdEntrada}</strong></td>
+              <td>${item.valorUnitario.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}</td>
+              <td><strong>${item.saldoAtual}</strong></td><td>${item.estoqueMinimo}</td><td>${badge}</td>
+            </tr>
+          `);
+        });
+      });
+
+      tbody.innerHTML = linhas.length ? linhas.join("") : `<tr><td colspan="17" style="text-align:center; color: var(--text-muted);">Nenhum material encontrado com os filtros atuais.</td></tr>`;
+    }
+
+    function popularFiltroResponsaveisHistorico() {
+      const select = document.getElementById("filtro-hist-responsavel");
+      if (!select) return;
+      const valorAtual = select.value;
+      const responsaveis = [...new Set(
+        listaMovimentacoes.map(m => String(m.responsavel || "").trim()).filter(Boolean)
+      )].sort((a, b) => a.localeCompare(b));
+
+      select.innerHTML = `<option value="TODOS">Todos os Responsáveis</option>` +
+        responsaveis.map(r => `<option value="${r}">${r}</option>`).join("");
+
+      if (responsaveis.includes(valorAtual)) select.value = valorAtual;
+    }
+
+    function renderizarTabelaHistorico() {
+      const busca = document.getElementById("filtro-hist-texto").value.toLowerCase();
+      const tipo = document.getElementById("filtro-hist-tipo").value;
+      const responsavelFiltro = document.getElementById("filtro-hist-responsavel")?.value || "TODOS";
+      const tbody = document.getElementById("tbody-historico");
+
+      const filtrados = listaMovimentacoes.map((m, idx) => ({ m, idx })).filter(({ m }) => {
+        if (tipo !== "TODOS" && m.tipoOperacao !== tipo) return false;
+        if (responsavelFiltro !== "TODOS" && String(m.responsavel || "").trim() !== responsavelFiltro) return false;
+        return `${m.codigo} ${m.material} ${m.colaborador} ${m.numeroRequisicao} ${m.partyNumber} ${m.po} ${m.nf} ${m.setor} ${m.responsavel} ${m.classificacao} ${m.destinatario} ${m.aplicacao} ${m.localArmazenado}`.toLowerCase().includes(busca);
+      });
+
+      if (filtrados.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; color: var(--text-muted);">Nenhuma movimentação encontrada.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filtrados.map(({ m, idx }) => {
+        let detalhes = "-";
+        if (m.tipoOperacao === "ENTRADA") {
+          const extras = [
+            m.partyNumber ? `PN: ${m.partyNumber}` : "",
+            m.classificacao ? `Class: ${m.classificacao}` : "",
+            m.destinatario ? `Dest: ${m.destinatario}` : "",
+            m.setor ? `Setor: ${m.setor}` : "",
+            m.aplicacao ? `Aplic: ${m.aplicacao}` : "",
+            m.localArmazenado ? `Local: ${m.localArmazenado}` : ""
+          ].filter(Boolean).join(" | ");
+          detalhes = `PO: ${m.po || "-"} | NF: ${m.nf || "-"} | Forn: ${m.fornecedor || "-"}${extras ? " | " + extras : ""}`;
+        }
+        else if (m.tipoOperacao === "SAIDA") {
+          detalhes = `${m.numeroRequisicao ? `Req: ${m.numeroRequisicao} | ` : ""}Colab: ${m.colaborador} (${m.setor})`;
+        }
+        else if (m.tipoOperacao === "INVENTARIO") detalhes = `Sistema: ${m.saldoSistema} → Físico: ${m.contagemFisica} (Dif: ${m.diferenca})`;
+        else if (m.tipoOperacao === "CADASTRO") detalhes = `Novo item cadastrado no catálogo`;
+
+        return `
+          <tr>
+            <td>${m.dataOperacao}</td><td><span class="badge badge-op">${m.tipoOperacao}</span></td>
+            <td><strong>${m.codigo}</strong></td><td>${m.material}</td><td><strong>${m.quantidade}</strong></td>
+            <td>${detalhes}</td><td>${m.responsavel}</td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    // GESTÃO DE USUÁRIOS (ADM)
+    function renderizarTabelaUsuarios() {
+      const tbody = document.getElementById("tbody-usuarios");
+      if (!tbody) return;
+      tbody.innerHTML = listaUsuarios.length ? listaUsuarios.map(u => {
+        const ehProprio = u.email.toLowerCase().trim() === usuarioLogado.toLowerCase().trim();
+        const ehAdm = ehPerfilAdminLocal(u.perfil);
+        const ehLiberado = !ehAdm && verificarAcessoLiberadoBlocos(u);
+        return `
+          <tr>
+            <td><strong>${u.email}</strong></td><td>${u.nome}</td>
+            <td><span class="badge ${ehAdm ? "badge-op" : (ehLiberado ? "badge-ok" : "badge-low")}">${u.perfil || "USUARIO"}</span></td>
+            <td>${u.pendente ? '<span class="badge badge-low">Senha Padrão (Aguardando 1º Login)</span>' : '<span class="badge badge-ok">Senha Pessoal Definida</span>'}</td>
+            <td style="display: flex; gap: 6px; flex-wrap: wrap;">
+              ${ehProprio || ehAdm ? "" : `<button type="button" class="btn btn-outline" style="padding: 6px 10px; font-size: 12px;" onclick="alternarLiberacaoBlocos('${u.email}', ${ehLiberado ? "false" : "true"})">${ehLiberado ? "🔒 Retirar Acesso" : "🔓 Liberar Acesso"}</button>`}
+              <button type="button" class="btn btn-outline" style="padding: 6px 10px; font-size: 12px;" onclick="editarSenhaUsuario('${u.email}')">✏️ Editar Senha</button>
+              ${ehProprio ? "" : `<button type="button" class="btn btn-danger" style="padding: 6px 10px; font-size: 12px;" onclick="removerUsuario('${u.email}')">🗑️ Remover</button>`}
+            </td>
+          </tr>
+        `;
+      }).join("") : `<tr><td colspan="5" style="text-align:center; color: var(--text-muted);">Nenhum usuário cadastrado.</td></tr>`;
+    }
+
+    async function alternarLiberacaoBlocos(emailAlvo, liberar) {
+      if (!isAdmin) return;
+      const novoPerfil = liberar ? "LIBERADO" : "USUARIO";
+      const acaoTexto = liberar ? "liberar" : "retirar";
+      if (!confirm(`Deseja ${acaoTexto} o acesso para ${emailAlvo}?`)) return;
+
+      mostrarLoading(true, liberar ? "Liberando acesso..." : "Retirando acesso...");
+      try {
+        const res = await enviarPostGAS({
+          acao: "ALTERAR_PERFIL_USUARIO",
+          usuarioEmail: usuarioLogado,
+          emailAlvo,
+          novoPerfil
+        });
+        if (res.status === "sucesso") {
+          alert("✅ " + (res.mensagem || "Acesso atualizado com sucesso!"));
+          await carregarDadosPlanilha(false);
+        } else {
+          if (tratarErroRespostaGAS(res.mensagem)) return;
+          const alvo = listaUsuarios.find(u => u.email.toLowerCase().trim() === emailAlvo.toLowerCase().trim());
+          if (alvo) alvo.perfil = novoPerfil;
+          renderizarTabelaUsuarios();
+          alert("⚠️ " + (res.mensagem || "Acesso ajustado localmente; confira o Apps Script para persistir na planilha."));
+        }
+      } catch (err) {
+        alert("Erro de comunicação ao alterar acesso do usuário.");
+      } finally {
+        mostrarLoading(false);
+      }
+    }
+
+    function ehPerfilAdminLocal(perfil) {
+      const p = String(perfil || "").toUpperCase().trim();
+      return p === "ADM" || p === "ADMIN" || p === "ADMINISTRADOR";
+    }
+
+    async function editarSenhaUsuario(emailAlvo) {
+      if (!isAdmin) return;
+      const novaSenha = prompt(`Digite a nova senha para ${emailAlvo} (mínimo ${MIN_SENHA_CARACTERES} caracteres):`);
+      if (novaSenha === null) return;
+      if (novaSenha.trim().length < MIN_SENHA_CARACTERES) { alert(`A senha deve ter pelo menos ${MIN_SENHA_CARACTERES} caracteres.`); return; }
+
+      mostrarLoading(true, "Atualizando senha do operador...");
+      try {
+        const res = await enviarPostGAS({
+          acao: "EDITAR_SENHA_USUARIO",
+          usuarioEmail: usuarioLogado,
+          emailAlvo,
+          novaSenha: novaSenha.trim()
+        });
+        if (res.status === "sucesso") { alert("✅ " + (res.mensagem || "Senha atualizada com sucesso!")); await carregarDadosPlanilha(false); }
+        else {
+          if (tratarErroRespostaGAS(res.mensagem)) return;
+          alert("❌ " + (res.mensagem || "Erro ao editar senha."));
+        }
+      } catch (err) { alert("Erro de comunicação ao editar senha."); }
+      finally { mostrarLoading(false); }
+    }
+
+    async function removerUsuario(emailAlvo) {
+      if (!isAdmin || !confirm(`Tem certeza que deseja remover o acesso de ${emailAlvo}?`)) return;
+      mostrarLoading(true, "Removendo acesso do operador...");
+      try {
+        const res = await enviarPostGAS({
+          acao: "REMOVER_USUARIO",
+          usuarioEmail: usuarioLogado,
+          emailAlvo
+        });
+        if (res.status === "sucesso") { alert("✅ " + (res.mensagem || "Acesso removido com sucesso!")); await carregarDadosPlanilha(false); }
+        else {
+          if (tratarErroRespostaGAS(res.mensagem)) return;
+          alert("❌ " + (res.mensagem || "Erro ao remover usuário."));
+        }
+      } catch (err) { alert("Erro de comunicação ao remover operador."); }
+      finally { mostrarLoading(false); }
+    }
+
+    async function cadastrarUsuario(event) {
+      event.preventDefault();
+      if (!isAdmin) return;
+      const nome = document.getElementById("usr-nome").value.trim();
+      const email = document.getElementById("usr-email").value.toLowerCase().trim();
+      const senhaPadrao = document.getElementById("usr-senha-padrao").value.trim();
+      const novoPerfil = document.getElementById("usr-perfil")?.value || "USUARIO";
+      if (!email) { alert("Informe o e-mail ou usuário."); return; }
+
+      mostrarLoading(true, "Cadastrando operador...");
+      try {
+        const res = await enviarPostGAS({
+          acao: "CADASTRAR_USUARIO",
+          usuarioEmail: usuarioLogado,
+          novoNome: nome,
+          novoEmail: email,
+          senhaPadrao,
+          novoPerfil
+        });
+        if (res.status === "sucesso") {
+          event.target.reset();
+          document.getElementById("usr-senha-padrao").value = "1234";
+          alert("✅ " + res.mensagem);
+          await carregarDadosPlanilha(false);
+        } else {
+          if (tratarErroRespostaGAS(res.mensagem)) return;
+          alert("❌ " + (res.mensagem || "Erro ao cadastrar."));
+        }
+      } catch (err) { alert("Erro de comunicação ao cadastrar operador."); }
+      finally { mostrarLoading(false); }
+    }
+
+    // CÁLCULOS E PREENCHIMENTO
+    function buscarItem(codigo) { return listaEstoque.find(i => i.codigo === codigo); }
+
+    function preencherDadosEntrada() {
+      const item = buscarItem(document.getElementById("ent-codigo").value);
+      document.getElementById("ent-saldo-atual").value = item ? item.saldoAtual : "";
+      document.getElementById("ent-valor-unit").value = item ? item.valorUnitario : "";
+      document.getElementById("ent-fornecedor").value = item ? item.fornecedor : "";
+      calcularTotalEntrada();
+    }
+
+    function calcularTotalEntrada() {
+      const qtd = Number(document.getElementById("ent-qtd").value) || 0;
+      const unit = Number(document.getElementById("ent-valor-unit").value) || 0;
+      document.getElementById("ent-valor-total").value = (qtd * unit).toFixed(2);
+    }
+
+    function preencherDadosSaida() {
+      const item = buscarItem(document.getElementById("sai-codigo").value);
+      document.getElementById("sai-saldo-atual").value = item ? item.saldoAtual : "";
+    }
+
+    function preencherDadosInventario() {
+      const item = buscarItem(document.getElementById("inv-codigo").value);
+      document.getElementById("inv-saldo-sistema").value = item ? item.saldoAtual : "";
+      calcularDiferencaInventario();
+    }
+
+    function calcularDiferencaInventario() {
+      const sis = Number(document.getElementById("inv-saldo-sistema").value) || 0;
+      const fis = Number(document.getElementById("inv-contagem").value) || 0;
+      document.getElementById("inv-diferenca").value = fis - sis;
+    }
+
+    // REGISTRO DE OPERAÇÕES
+    async function registrarOperacao(event, tipo) {
+      event.preventDefault();
+      if (!podeOperarEscopo(tipo)) return;
+
+      let payload = { usuarioEmail: usuarioLogado, tipoOperacao: tipo, data: new Date().toISOString().split("T")[0] };
+
+      mostrarLoading(true, "Gravando registro...");
+      try {
+        if (tipo === "CADASTRO") {
+          const codigo = document.getElementById("cad-codigo").value.trim().toUpperCase();
+          if (buscarItem(codigo)) {
+            mostrarLoading(false);
+            alert("Já existe um material cadastrado com este código!");
+            return;
+          }
+          payload = {
+            ...payload, codigo, material: document.getElementById("cad-material").value.trim(),
+            unidade: document.getElementById("cad-unidade").value, fornecedor: document.getElementById("cad-fornecedor").value.trim(),
+            valor: Number(document.getElementById("cad-valor").value) || 0, minimo: Number(document.getElementById("cad-minimo").value) || 0,
+            quantidade: 0
+          };
+        }
+
+        if (tipo === "ENTRADA") {
+          const item = buscarItem(document.getElementById("ent-codigo").value);
+          const nfNumero = document.getElementById("ent-nf").value.trim();
+
+          payload = {
+            ...payload, codigo: item.codigo, material: item.material,
+            quantidade: Number(document.getElementById("ent-qtd").value),
+            valorTotal: Number(document.getElementById("ent-valor-total").value) || 0,
+            po: document.getElementById("ent-po").value.trim(), nf: nfNumero,
+            fornecedor: document.getElementById("ent-fornecedor").value.trim(),
+            partyNumber: document.getElementById("ent-party-number").value.trim(),
+            classificacao: document.getElementById("ent-classificacao").value.trim(),
+            destinatario: document.getElementById("ent-destinatario").value.trim(),
+            setor: document.getElementById("ent-setor").value.trim(),
+            aplicacao: document.getElementById("ent-aplicacao").value.trim(),
+            localArmazenado: document.getElementById("ent-local-armazenado").value.trim(),
+            data: document.getElementById("ent-data").value
+          };
+        }
+
+        if (tipo === "SAIDA") {
+          const item = buscarItem(document.getElementById("sai-codigo").value);
+          const qtd = Number(document.getElementById("sai-qtd").value);
+          if (qtd > item.saldoAtual) {
+            mostrarLoading(false);
+            alert(`Saldo insuficiente! O saldo atual deste item é ${item.saldoAtual}.`);
+            return;
+          }
+          payload = {
+            ...payload,
+            numeroRequisicao: document.getElementById("sai-requisicao").value.trim(),
+            codigo: item.codigo, material: item.material, quantidade: qtd,
+            colaborador: document.getElementById("sai-colaborador").value.trim(),
+            setor: document.getElementById("sai-setor").value, data: document.getElementById("sai-data").value
+          };
+        }
+
+        if (tipo === "INVENTARIO") {
+          const item = buscarItem(document.getElementById("inv-codigo").value);
+          const contagem = Number(document.getElementById("inv-contagem").value);
+          const diferenca = contagem - item.saldoAtual;
+          payload = {
+            ...payload, codigo: item.codigo, material: item.material, saldoSistema: item.saldoAtual,
+            contagemFisica: contagem, diferenca, quantidade: Math.abs(diferenca), data: document.getElementById("inv-data").value
+          };
+        }
+
+        const resultado = await enviarPostGAS(payload);
+        if (resultado.status === "sucesso") {
+          event.target.reset();
+          const hoje = new Date().toISOString().split("T")[0];
+          ["ent-data", "sai-data", "inv-data"].forEach(id => {
+            const el = document.getElementById(id);
+            if (el) el.value = hoje;
+          });
+          alert("✅ " + resultado.mensagem);
+          await carregarDadosPlanilha(false);
+        } else {
+          if (tratarErroRespostaGAS(resultado.mensagem)) return;
+          alert("❌ Erro: " + (resultado.mensagem || "Não foi possível registrar."));
+        }
+      } catch (err) {
+        console.error(err);
+        alert("Erro de conexão ao enviar os dados para o Google Sheets: " + err.message);
+      } finally {
+        mostrarLoading(false);
+      }
+    }
+
+    // IMPORTAÇÃO EM LOTE (PLANILHAS)
+    let itensLoteEntrada = [];
+
+    function baixarModeloImportacao(tipo) {
+      if (typeof XLSX === "undefined") {
+        alert("Biblioteca Excel não carregada.");
+        return;
+      }
+      const wb = XLSX.utils.book_new();
+      if (tipo === "CADASTRO") {
+        const modelo = [
+          { "Codigo": "FER-001", "Material": "Chave Combinada 13mm", "Unidade": "UN", "Fornecedor": "Gedore", "ValorUnitario": 35.50, "EstoqueMinimo": 5 },
+          { "Codigo": "EPI-002", "Material": "Luva Vaqueta", "Unidade": "PAR", "Fornecedor": "3M", "ValorUnitario": 18.00, "EstoqueMinimo": 10 }
+        ];
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(modelo), "Modelo_Cadastro");
+        XLSX.writeFile(wb, "MSC_Modelo_Importacao_Cadastro.xlsx");
+      } else {
+        const modelo = [
+          { "Codigo": "FER-001", "Material": "Chave Combinada 13mm", "Unidade": "UN", "Quantidade": 10, "ValorUnitario": 35.50, "PO": "PO-450012", "NF": "12345", "Fornecedor": "Gedore", "PartyNumber": "PN-01", "Classificacao": "Consumo", "Destinatario": "Manutenção", "Setor": "Mecânica", "Aplicacao": "Oficina", "LocalArmazenado": "Prateleira A1" }
+        ];
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(modelo), "Modelo_Entrada");
+        XLSX.writeFile(wb, "MSC_Modelo_Importacao_Entrada.xlsx");
+      }
+    }
+
+    function lerArquivoPlanilha(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          try {
+            const wb = XLSX.read(new Uint8Array(e.target.result), { type: "array" });
+            const primeiraAba = wb.Sheets[wb.SheetNames[0]];
+            const dados = XLSX.utils.sheet_to_json(primeiraAba, { defval: "" });
+            resolve(dados);
+          } catch (err) { reject(err); }
+        };
+        reader.onerror = reject;
+        reader.readAsArrayBuffer(file);
+      });
+    }
+
+    function obterCampoFlexivel(obj, chavesPossiveis) {
+      const mapa = {};
+      Object.keys(obj).forEach(k => { mapa[normalizarTexto(k).replace(/[^a-z0-9]/g, "")] = obj[k]; });
+      for (const chave of chavesPossiveis) {
+        const norm = normalizarTexto(chave).replace(/[^a-z0-9]/g, "");
+        if (mapa[norm] !== undefined && String(mapa[norm]).trim() !== "") return mapa[norm];
+      }
+      return "";
+    }
+
+    async function importarPlanilhaCadastro(event) {
+      const file = event.target.files[0];
+      event.target.value = "";
+      if (!file || !podeOperarEscopo("CADASTRO")) return;
+
+      try {
+        const linhas = await lerArquivoPlanilha(file);
+        if (!linhas.length) { alert("A planilha está vazia."); return; }
+
+        const novosItens = [];
+        let ignorados = 0;
+
+        linhas.forEach(row => {
+          const codigo = String(obterCampoFlexivel(row, ["codigo", "cod", "item", "partnumber"])).trim().toUpperCase();
+          const material = String(obterCampoFlexivel(row, ["material", "descricao", "nome", "produto"])).trim();
+          const unidade = String(obterCampoFlexivel(row, ["unidade", "unid", "un"]) || "UN").trim().toUpperCase();
+          const fornecedor = String(obterCampoFlexivel(row, ["fornecedor", "fabricante"])).trim();
+          const valor = Number(String(obterCampoFlexivel(row, ["valorunitario", "valor", "preco"])).replace(",", ".")) || 0;
+          const minimo = Number(obterCampoFlexivel(row, ["estoqueminimo", "minimo", "qtdminima"])) || 1;
+
+          if (!codigo || !material || buscarItem(codigo) || novosItens.some(i => i.codigo === codigo)) {
+            ignorados++;
+            return;
+          }
+          novosItens.push({ codigo, material, unidade, fornecedor, valor, minimo });
+        });
+
+        if (!novosItens.length) {
+          alert(`Nenhum item novo válido encontrado (${ignorados} linha(s) ignorada(s) por código vazio ou já existente).`);
+          return;
+        }
+
+        if (!confirm(`Foram encontrados ${novosItens.length} novo(s) material(is) (${ignorados} ignorado(s)). Deseja cadastrar todos agora?`)) return;
+
+        mostrarLoading(true, `Cadastrando ${novosItens.length} materiais...`);
+        const hoje = new Date().toISOString().split("T")[0];
+        let sucessoCount = 0;
+
+        for (const item of novosItens) {
+          const res = await enviarPostGAS({
+            usuarioEmail: usuarioLogado, tipoOperacao: "CADASTRO", data: hoje,
+            codigo: item.codigo, material: item.material, unidade: item.unidade,
+            fornecedor: item.fornecedor, valor: item.valor, minimo: item.minimo, quantidade: 0
+          });
+          if (res.status === "sucesso") sucessoCount++;
+          else if (tratarErroRespostaGAS(res.mensagem)) return;
+        }
+
+        alert(`✅ Importação concluída! ${sucessoCount} de ${novosItens.length} item(ns) cadastrado(s) com sucesso.`);
+        await carregarDadosPlanilha(false);
+      } catch (err) {
+        console.error(err);
+        alert("Erro ao processar a planilha. Verifique se o formato está correto.");
+      } finally {
+        mostrarLoading(false);
+      }
+    }
+
+    async function importarPlanilhaEntrada(event) {
+      const file = event.target.files[0];
+      event.target.value = "";
+      if (!file || !podeOperarEscopo("ENTRADA")) return;
+
+      try {
+        const linhas = await lerArquivoPlanilha(file);
+        if (!linhas.length) { alert("A planilha está vazia."); return; }
+
+        itensLoteEntrada = [];
+        linhas.forEach(row => {
+          const codigo = String(obterCampoFlexivel(row, ["codigo", "cod", "item"])).trim().toUpperCase();
+          const material = String(obterCampoFlexivel(row, ["material", "descricao", "produto"])).trim();
+          const unidade = String(obterCampoFlexivel(row, ["unidade", "unid", "un"]) || "UN").trim().toUpperCase();
+          const quantidade = Number(String(obterCampoFlexivel(row, ["quantidade", "qtd", "qtdentrada"])).replace(",", ".")) || 0;
+          const valorUnitario = Number(String(obterCampoFlexivel(row, ["valorunitario", "valor", "preco"])).replace(",", ".")) || 0;
+          const nf = String(obterCampoFlexivel(row, ["nf", "notafiscal"])).trim();
+          const po = String(obterCampoFlexivel(row, ["po", "pedidodecompra", "pedido"])).trim();
+          const fornecedor = String(obterCampoFlexivel(row, ["fornecedor"])).trim();
+
+          if (!codigo || quantidade <= 0) return;
+
+          if (nf && !document.getElementById("ent-nf").value) document.getElementById("ent-nf").value = nf;
+          if (po && !document.getElementById("ent-po").value) document.getElementById("ent-po").value = po;
+          if (fornecedor && !document.getElementById("ent-fornecedor").value) document.getElementById("ent-fornecedor").value = fornecedor;
+
+          itensLoteEntrada.push({
+            codigo, material: material || codigo, unidade, quantidade, valorUnitario,
+            nf, po, fornecedor,
+            partyNumber: String(obterCampoFlexivel(row, ["partynumber", "pn"])).trim(),
+            classificacao: String(obterCampoFlexivel(row, ["classificacao"])).trim(),
+            destinatario: String(obterCampoFlexivel(row, ["destinatario"])).trim(),
+            setor: String(obterCampoFlexivel(row, ["setor"])).trim(),
+            aplicacao: String(obterCampoFlexivel(row, ["aplicacao"])).trim(),
+            localArmazenado: String(obterCampoFlexivel(row, ["localarmazenado", "local"])).trim()
+          });
+        });
+
+        if (!itensLoteEntrada.length) {
+          alert("Nenhum item válido (com Código e Quantidade > 0) encontrado na planilha.");
+          return;
+        }
+
+        renderizarLoteEntrada(`Planilha de Entrada (${itensLoteEntrada.length} item(ns) pronto(s) para vincular à NF)`);
+      } catch (err) {
+        console.error(err);
+        alert("Erro ao processar planilha de entrada.");
+      }
+    }
+
+    function renderizarLoteEntrada(tituloResumo) {
+      const container = document.getElementById("lote-entrada-container");
+      const tbody = document.getElementById("tbody-lote-entrada");
+      document.getElementById("lote-entrada-resumo").textContent = tituloResumo;
+      container.style.display = "block";
+
+      tbody.innerHTML = itensLoteEntrada.map((item, idx) => {
+        const existe = buscarItem(item.codigo);
+        return `
+          <tr>
+            <td><input type="text" value="${item.codigo}" style="width: 120px; padding: 6px;" onchange="itensLoteEntrada[${idx}].codigo = this.value.trim().toUpperCase(); renderizarLoteEntrada(document.getElementById('lote-entrada-resumo').textContent);" /></td>
+            <td>${existe ? existe.material : item.material}</td>
+            <td>${existe ? existe.unidade : item.unidade}</td>
+            <td><input type="number" min="1" step="any" value="${item.quantidade}" style="width: 80px; padding: 6px;" onchange="itensLoteEntrada[${idx}].quantidade = Number(this.value) || 0;" /></td>
+            <td><input type="number" min="0" step="0.01" value="${item.valorUnitario}" style="width: 95px; padding: 6px;" onchange="itensLoteEntrada[${idx}].valorUnitario = Number(this.value) || 0;" /></td>
+            <td>${existe ? '<span class="badge badge-ok">Já Cadastrado</span>' : '<span class="badge badge-low">Novo Item</span>'}</td>
+            <td><button type="button" class="btn btn-danger" style="padding: 4px 8px; font-size: 12px;" onclick="itensLoteEntrada.splice(${idx}, 1); itensLoteEntrada.length ? renderizarLoteEntrada(document.getElementById('lote-entrada-resumo').textContent) : limparLoteEntrada();">✕</button></td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    function limparLoteEntrada() {
+      itensLoteEntrada = [];
+      document.getElementById("lote-entrada-container").style.display = "none";
+      document.getElementById("tbody-lote-entrada").innerHTML = "";
+      if (renderizacaoPendenteBg && !usuarioEstaEditandoAlgo()) {
+        renderizacaoPendenteBg = false;
+        atualizarInterfaceCompleta();
+      }
+    }
+
+    async function confirmarLoteEntrada() {
+      if (!itensLoteEntrada.length || !podeOperarEscopo("ENTRADA")) return;
+      const nfGeral = document.getElementById("ent-nf").value.trim();
+      const poGeral = document.getElementById("ent-po").value.trim();
+      const fornGeral = document.getElementById("ent-fornecedor").value.trim();
+      const pnGeral = document.getElementById("ent-party-number").value.trim();
+      const classGeral = document.getElementById("ent-classificacao").value.trim();
+      const destGeral = document.getElementById("ent-destinatario").value.trim();
+      const setorGeral = document.getElementById("ent-setor").value.trim();
+      const aplicGeral = document.getElementById("ent-aplicacao").value.trim();
+      const localGeral = document.getElementById("ent-local-armazenado").value.trim();
+      const dataEntrada = document.getElementById("ent-data").value || new Date().toISOString().split("T")[0];
+      const autoCadastrar = document.getElementById("lote-auto-cadastrar").checked;
+
+      if (!confirm(`Confirmar a entrada de ${itensLoteEntrada.length} item(ns) vinculados à NF "${nfGeral || "S/N"}"?`)) return;
+
+      mostrarLoading(true, `Processando ${itensLoteEntrada.length} itens da NF...`);
+      let entradasOk = 0;
+
+      try {
+        for (const item of itensLoteEntrada) {
+          if (item.quantidade <= 0) continue;
+          let itemCat = buscarItem(item.codigo);
+
+          if (!itemCat && autoCadastrar) {
+            const resCad = await enviarPostGAS({
+              usuarioEmail: usuarioLogado, tipoOperacao: "CADASTRO", data: dataEntrada,
+              codigo: item.codigo, material: item.material, unidade: item.unidade || "UN",
+              fornecedor: item.fornecedor || fornGeral, valor: item.valorUnitario, minimo: 1, quantidade: 0
+            });
+            if (resCad.status === "sucesso") {
+              itemCat = { codigo: item.codigo, material: item.material, unidade: item.unidade || "UN", fornecedor: item.fornecedor || fornGeral, valorUnitario: item.valorUnitario, saldoAtual: 0, estoqueMinimo: 1 };
+              listaEstoque.push(itemCat);
+            } else if (tratarErroRespostaGAS(resCad.mensagem)) {
+              return;
+            }
+          }
+
+          if (!itemCat) continue;
+
+          const resEnt = await enviarPostGAS({
+            usuarioEmail: usuarioLogado, tipoOperacao: "ENTRADA",
+            codigo: itemCat.codigo, material: itemCat.material,
+            quantidade: item.quantidade,
+            valorTotal: Number((item.quantidade * item.valorUnitario).toFixed(2)),
+            po: item.po || poGeral,
+            nf: item.nf || nfGeral,
+            fornecedor: item.fornecedor || fornGeral,
+            partyNumber: item.partyNumber || pnGeral,
+            classificacao: item.classificacao || classGeral,
+            destinatario: item.destinatario || destGeral,
+            setor: item.setor || setorGeral,
+            aplicacao: item.aplicacao || aplicGeral,
+            localArmazenado: item.localArmazenado || localGeral,
+            data: dataEntrada
+          });
+          if (resEnt.status === "sucesso") entradasOk++;
+          else if (tratarErroRespostaGAS(resEnt.mensagem)) return;
+        }
+
+        limparLoteEntrada();
+        document.getElementById("form-entrada").reset();
+        document.getElementById("ent-data").value = new Date().toISOString().split("T")[0];
+        alert(`✅ Entrada em lote concluída! ${entradasOk} item(ns) lançado(s) e vinculado(s) à NF ${nfGeral || "informada"}.`);
+        await carregarDadosPlanilha(false);
+      } catch (err) {
+        console.error(err);
+        alert("Erro de comunicação durante a importação em lote: " + err.message);
+      } finally {
+        mostrarLoading(false);
+      }
+    }
+  </script>
+</body>
+</html>
