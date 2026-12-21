@@ -164,6 +164,60 @@
     .tab-section { display: none; }
     .tab-section.active { display: block; }
 
+    @media (min-width: 821px) {
+      body.visao-geral-fixa {
+        height: 100vh;
+        overflow: hidden;
+      }
+      body.visao-geral-fixa .app-container {
+        height: 100vh;
+      }
+      body.visao-geral-fixa .main-content {
+        height: 100vh;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+      }
+      body.visao-geral-fixa .topbar {
+        flex-shrink: 0;
+      }
+      #tab-visao-geral.active {
+        display: flex;
+        flex-direction: column;
+        flex: 1;
+        min-height: 0;
+        overflow: hidden;
+      }
+      #tab-visao-geral.active .kpi-grid {
+        flex-shrink: 0;
+      }
+      #tab-visao-geral.active > .card {
+        display: flex;
+        flex-direction: column;
+        flex: 1;
+        min-height: 0;
+        margin-bottom: 0;
+        overflow: hidden;
+      }
+      #tab-visao-geral.active > .card .card-title,
+      #tab-visao-geral.active > .card .filter-bar {
+        flex-shrink: 0;
+      }
+      #tab-visao-geral.active > .card .table-wrapper {
+        flex: 1;
+        min-height: 0;
+        overflow-y: auto;
+        overflow-x: auto;
+      }
+      #tab-visao-geral.active > .card thead th {
+        position: sticky;
+        top: 0;
+        background: var(--bg-card);
+        z-index: 2;
+        box-shadow: inset 0 -1px 0 var(--border);
+      }
+    }
+
     #edit-modal-overlay {
       position: fixed; inset: 0; background: rgba(15, 23, 42, 0.65);
       display: none; align-items: center; justify-content: center; z-index: 9998; padding: 20px;
@@ -198,7 +252,7 @@
     }
   </style>
 </head>
-<body>
+<body class="visao-geral-fixa">
 
   <div id="loading-overlay">
     <div class="spinner"></div>
@@ -482,9 +536,9 @@
           <form id="form-saida" autocomplete="off" onsubmit="registrarOperacao(event, 'SAIDA')">
             <div class="form-grid">
               <div class="form-group"><label>Número da Requisição *</label><input type="text" id="sai-requisicao" placeholder="Ex: REQ-00123" required autocomplete="off" /></div>
-              <div class="form-group"><label>Material (Código) *</label><select id="sai-codigo" required onchange="preencherDadosSaida()"></select></div>
+              <div class="form-group"><label>Material (Código) *</label><select id="sai-codigo" onchange="preencherDadosSaida()"></select></div>
               <div class="form-group"><label>Saldo Disponível</label><input type="number" id="sai-saldo-atual" readonly /></div>
-              <div class="form-group"><label>Quantidade Retirada *</label><input type="number" min="1" id="sai-qtd" required autocomplete="off" /></div>
+              <div class="form-group"><label>Quantidade Retirada *</label><input type="number" min="1" id="sai-qtd" autocomplete="off" /></div>
               <div class="form-group"><label>Colaborador Solicitante *</label><input type="text" id="sai-colaborador" placeholder="Nome completo" required autocomplete="off" /></div>
               <div class="form-group">
                 <label>Setor / Área *</label>
@@ -496,7 +550,33 @@
               </div>
               <div class="form-group"><label>Data da Saída *</label><input type="date" id="sai-data" required autocomplete="off" /></div>
             </div>
-            <div style="margin-top: 18px;"><button type="submit" class="btn btn-primary">Confirmar Saída</button></div>
+
+            <div id="ficha-saida-container" style="display: none; margin-top: 18px; background: var(--table-hover); border: 1px dashed var(--primary); border-radius: 10px; padding: 14px;">
+              <div style="display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+                <strong id="ficha-saida-resumo" style="font-size: 13px; color: var(--primary);"></strong>
+                <button type="button" class="btn btn-outline" style="padding: 6px 12px; font-size: 12px;" onclick="limparFichaSaida()">Limpar Lista</button>
+              </div>
+              <div class="table-wrapper" style="max-height: 240px; overflow-y: auto; background: var(--bg-card); border-radius: 8px; border: 1px solid var(--border);">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Código</th>
+                      <th>Material</th>
+                      <th>Unid.</th>
+                      <th>Saldo Disp.</th>
+                      <th>Qtd Retirada</th>
+                      <th>Remover</th>
+                    </tr>
+                  </thead>
+                  <tbody id="tbody-ficha-saida"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div style="margin-top: 18px; display: flex; gap: 10px; flex-wrap: wrap;">
+              <button type="button" class="btn btn-outline" onclick="adicionarItemFichaSaida()">➕ Adicionar Item à Ficha</button>
+              <button type="submit" class="btn btn-primary" id="btn-confirmar-saida">Confirmar Saída</button>
+            </div>
           </form>
         </div>
 
@@ -648,6 +728,7 @@
     let ultimoHashDados = "";
     let syncEmAndamento = false;
     let renderizacaoPendenteBg = false;
+    let itensFichaSaida = [];
 
     function limparSessaoLocalStorageLegada() {
       CHAVES_SESSAO_USUARIO.forEach(chave => localStorage.removeItem(chave));
@@ -1056,9 +1137,10 @@
     function usuarioEstaEditandoAlgo() {
       const modalAberto = document.getElementById("edit-modal-overlay")?.style.display === "flex";
       const temLotePendente = Array.isArray(itensLoteEntrada) && itensLoteEntrada.length > 0;
+      const temFichaSaidaPendente = Array.isArray(itensFichaSaida) && itensFichaSaida.length > 0;
       const ativo = document.activeElement;
       const digitandoEmFormulario = ativo && ["INPUT", "SELECT", "TEXTAREA"].includes(ativo.tagName) && !ativo.id?.startsWith("filtro-");
-      return modalAberto || temLotePendente || digitandoEmFormulario;
+      return modalAberto || temLotePendente || temFichaSaidaPendente || digitandoEmFormulario;
     }
 
     async function verificarAcessoEmSegundoPlano() {
@@ -1176,6 +1258,7 @@
       alvo.classList.add("active");
       if (abaId === "usuarios" || abaId === "historico") alvo.style.display = "block";
       btn.classList.add("active");
+      document.body.classList.toggle("visao-geral-fixa", abaId === "visao-geral");
 
       const titulos = {
         "visao-geral": "Visão Geral do Estoque", "cadastro": "Cadastro de Materiais",
@@ -2171,6 +2254,92 @@
       document.getElementById("sai-saldo-atual").value = item ? item.saldoAtual : "";
     }
 
+    function adicionarItemFichaSaida() {
+      const codigo = document.getElementById("sai-codigo").value;
+      const qtd = Number(document.getElementById("sai-qtd").value);
+
+      if (!codigo) {
+        alert("Selecione um material para adicionar à ficha.");
+        return;
+      }
+      const item = buscarItem(codigo);
+      if (!item) return;
+
+      if (!qtd || qtd <= 0) {
+        alert("Informe uma quantidade válida para retirada.");
+        return;
+      }
+
+      const existente = itensFichaSaida.find(i => i.codigo === codigo);
+      const qtdTotalPrevista = (existente ? existente.quantidade : 0) + qtd;
+
+      if (qtdTotalPrevista > item.saldoAtual) {
+        alert(`Saldo insuficiente! O saldo disponível de ${item.codigo} é ${item.saldoAtual}${existente ? ` (${existente.quantidade} já na ficha)` : ""}.`);
+        return;
+      }
+
+      if (existente) {
+        existente.quantidade += qtd;
+      } else {
+        itensFichaSaida.push({
+          codigo: item.codigo,
+          material: item.material,
+          unidade: item.unidade || "UN",
+          saldoDisponivel: item.saldoAtual,
+          quantidade: qtd
+        });
+      }
+
+      document.getElementById("sai-codigo").value = "";
+      document.getElementById("sai-saldo-atual").value = "";
+      document.getElementById("sai-qtd").value = "";
+      renderizarFichaSaida();
+    }
+
+    function removerItemFichaSaida(indice) {
+      itensFichaSaida.splice(indice, 1);
+      renderizarFichaSaida();
+    }
+
+    function limparFichaSaida() {
+      itensFichaSaida = [];
+      renderizarFichaSaida();
+      if (renderizacaoPendenteBg && !usuarioEstaEditandoAlgo()) {
+        renderizacaoPendenteBg = false;
+        atualizarInterfaceCompleta();
+      }
+    }
+
+    function renderizarFichaSaida() {
+      const container = document.getElementById("ficha-saida-container");
+      const tbody = document.getElementById("tbody-ficha-saida");
+      const resumo = document.getElementById("ficha-saida-resumo");
+      const btnConfirmar = document.getElementById("btn-confirmar-saida");
+
+      if (!itensFichaSaida.length) {
+        container.style.display = "none";
+        tbody.innerHTML = "";
+        if (btnConfirmar) btnConfirmar.textContent = "Confirmar Saída";
+        return;
+      }
+
+      const totalUnidades = itensFichaSaida.reduce((acc, i) => acc + i.quantidade, 0);
+      resumo.textContent = `📋 Itens na Ficha do Colaborador: ${itensFichaSaida.length} material(is) (${totalUnidades} unidade(s) no total)`;
+      if (btnConfirmar) btnConfirmar.textContent = `Confirmar Saída (${itensFichaSaida.length} ${itensFichaSaida.length === 1 ? "item" : "itens"})`;
+      container.style.display = "block";
+
+      tbody.innerHTML = itensFichaSaida.map((item, idx) => `
+        <tr>
+          <td><strong>${item.codigo}</strong></td>
+          <td>${item.material}</td>
+          <td>${item.unidade}</td>
+          <td>${item.saldoDisponivel}</td>
+          <td><strong>${item.quantidade}</strong></td>
+          <td><button type="button" class="btn btn-danger" style="padding: 4px 8px; font-size: 12px;" onclick="removerItemFichaSaida(${idx})">✕</button></td>
+        </tr>
+      `).join("");
+    }
+
     function preencherDadosInventario() {
       const item = buscarItem(document.getElementById("inv-codigo").value);
       document.getElementById("inv-saldo-sistema").value = item ? item.saldoAtual : "";
@@ -2228,20 +2397,90 @@
         }
 
         if (tipo === "SAIDA") {
-          const item = buscarItem(document.getElementById("sai-codigo").value);
-          const qtd = Number(document.getElementById("sai-qtd").value);
-          if (qtd > item.saldoAtual) {
+          const numeroRequisicao = document.getElementById("sai-requisicao").value.trim();
+          const colaborador = document.getElementById("sai-colaborador").value.trim();
+          const setor = document.getElementById("sai-setor").value;
+          const dataSaida = document.getElementById("sai-data").value;
+
+          const itensParaProcessar = [...itensFichaSaida];
+          const codigoAtual = document.getElementById("sai-codigo").value;
+          const qtdAtual = Number(document.getElementById("sai-qtd").value) || 0;
+
+          if (codigoAtual && qtdAtual > 0) {
+            const itemAtual = buscarItem(codigoAtual);
+            if (!itemAtual) {
+              mostrarLoading(false);
+              alert("Selecione um material válido.");
+              return;
+            }
+            const existente = itensParaProcessar.find(i => i.codigo === codigoAtual);
+            const qtdTotal = (existente ? existente.quantidade : 0) + qtdAtual;
+            if (qtdTotal > itemAtual.saldoAtual) {
+              mostrarLoading(false);
+              alert(`Saldo insuficiente! O saldo atual de ${itemAtual.codigo} é ${itemAtual.saldoAtual}.`);
+              return;
+            }
+            if (existente) existente.quantidade += qtdAtual;
+            else itensParaProcessar.push({ codigo: itemAtual.codigo, material: itemAtual.material, quantidade: qtdAtual });
+          }
+
+          if (!itensParaProcessar.length) {
             mostrarLoading(false);
-            alert(`Saldo insuficiente! O saldo atual deste item é ${item.saldoAtual}.`);
+            alert("Selecione um material e a quantidade ou adicione itens à ficha antes de confirmar.");
             return;
           }
-          payload = {
-            ...payload,
-            numeroRequisicao: document.getElementById("sai-requisicao").value.trim(),
-            codigo: item.codigo, material: item.material, quantidade: qtd,
-            colaborador: document.getElementById("sai-colaborador").value.trim(),
-            setor: document.getElementById("sai-setor").value, data: document.getElementById("sai-data").value
-          };
+
+          for (const it of itensParaProcessar) {
+            const itemEstoqueAtual = buscarItem(it.codigo);
+            if (!itemEstoqueAtual || it.quantidade > itemEstoqueAtual.saldoAtual) {
+              mostrarLoading(false);
+              alert(`Saldo insuficiente para o item ${it.codigo} (Saldo atual: ${itemEstoqueAtual ? itemEstoqueAtual.saldoAtual : 0}).`);
+              return;
+            }
+          }
+
+          let saidasOk = 0;
+          for (let i = 0; i < itensParaProcessar.length; i++) {
+            const it = itensParaProcessar[i];
+            if (itensParaProcessar.length > 1) {
+              mostrarLoading(true, `Registrando item ${i + 1} de ${itensParaProcessar.length} (${it.codigo})...`);
+            }
+            const resSaida = await enviarPostGAS({
+              usuarioEmail: usuarioLogado,
+              tipoOperacao: "SAIDA",
+              numeroRequisicao,
+              codigo: it.codigo,
+              material: it.material,
+              quantidade: it.quantidade,
+              colaborador,
+              setor,
+              data: dataSaida
+            });
+            if (resSaida.status === "sucesso") {
+              saidasOk++;
+            } else {
+              if (tratarErroRespostaGAS(resSaida.mensagem)) return;
+              alert(`❌ Erro ao registrar ${it.codigo}: ` + (resSaida.mensagem || "Não foi possível registrar."));
+              break;
+            }
+          }
+
+          if (saidasOk > 0) {
+            limparFichaSaida();
+            event.target.reset();
+            const hoje = new Date().toISOString().split("T")[0];
+            ["ent-data", "sai-data", "inv-data"].forEach(id => {
+              const el = document.getElementById(id);
+              if (el) el.value = hoje;
+            });
+            alert(
+              saidasOk === 1
+                ? "✅ Saída registrada com sucesso!"
+                : `✅ Saída concluída! ${saidasOk} item(ns) registrado(s) na requisição ${numeroRequisicao}.`
+            );
+            await carregarDadosPlanilha(false);
+          }
+          return;
         }
 
         if (tipo === "INVENTARIO") {
