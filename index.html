@@ -2566,6 +2566,68 @@
       return "";
     }
 
+    let filaEnvioLoteBg = [];
+    let enviandoLoteBg = false;
+
+    window.addEventListener("beforeunload", (e) => {
+      if (enviandoLoteBg || filaEnvioLoteBg.length > 0) {
+        e.preventDefault();
+        e.returnValue = "";
+      }
+    });
+
+    async function processarFilaLoteEmSegundoPlano() {
+      if (enviandoLoteBg || !filaEnvioLoteBg.length) return;
+      enviandoLoteBg = true;
+      const totalLote = filaEnvioLoteBg.length;
+      let processados = 0;
+      let falhas = 0;
+      const statusEl = document.getElementById("sync-status");
+
+      try {
+        while (filaEnvioLoteBg.length > 0) {
+          const loteParcial = filaEnvioLoteBg.splice(0, 5);
+          if (statusEl) {
+            statusEl.textContent = `⏳ Sincronizando lote em 2º plano: ${processados}/${totalLote}...`;
+          }
+          const resultados = await Promise.all(
+            loteParcial.map(async (tarefa) => {
+              try {
+                const res = await enviarPostGAS(tarefa.payload);
+                if (res.status === "sucesso") return { ok: true };
+                if (tratarErroRespostaGAS(res.mensagem)) return { abortar: true };
+                return { ok: false, tarefa };
+              } catch (err) {
+                return { ok: false, tarefa };
+              }
+            })
+          );
+
+          if (resultados.some(r => r.abortar)) {
+            filaEnvioLoteBg = [];
+            return;
+          }
+
+          resultados.forEach(r => {
+            processados++;
+            if (!r.ok) falhas++;
+          });
+        }
+
+        if (statusEl) {
+          statusEl.textContent = falhas === 0
+            ? `✅ Lote sincronizado com Google Sheets (${processados} item(ns)) às ${new Date().toLocaleTimeString("pt-BR")}`
+            : `⚠️ Lote concluído com ${falhas} falha(s) de ${totalLote}. Clique em Atualizar Base de Dados.`;
+        }
+        await carregarDadosPlanilha(true);
+      } finally {
+        enviandoLoteBg = false;
+        if (filaEnvioLoteBg.length > 0) {
+          processarFilaLoteEmSegundoPlano();
+        }
+      }
+    }
+
     async function importarPlanilhaCadastro(event) {
       const file = event.target.files[0];
       event.target.value = "";
@@ -2600,27 +2662,57 @@
 
         if (!confirm(`Foram encontrados ${novosItens.length} novo(s) material(is) (${ignorados} ignorado(s)). Deseja cadastrar todos agora?`)) return;
 
-        mostrarLoading(true, `Cadastrando ${novosItens.length} materiais...`);
         const hoje = new Date().toISOString().split("T")[0];
-        let sucessoCount = 0;
 
-        for (const item of novosItens) {
-          const res = await enviarPostGAS({
-            usuarioEmail: usuarioLogado, tipoOperacao: "CADASTRO", data: hoje,
-            codigo: item.codigo, material: item.material, unidade: item.unidade,
-            fornecedor: item.fornecedor, valor: item.valor, minimo: item.minimo, quantidade: 0
+        novosItens.forEach(item => {
+          listaEstoque.push({
+            codigo: item.codigo,
+            material: item.material,
+            unidade: item.unidade,
+            fornecedor: item.fornecedor,
+            valorUnitario: item.valor,
+            saldoAtual: 0,
+            estoqueMinimo: item.minimo
           });
-          if (res.status === "sucesso") sucessoCount++;
-          else if (tratarErroRespostaGAS(res.mensagem)) return;
-        }
+          listaMovimentacoes.unshift({
+            linhaPlanilha: 0,
+            tipoOperacao: "CADASTRO",
+            codigo: item.codigo,
+            material: item.material,
+            quantidade: 0,
+            po: "",
+            nf: "",
+            fornecedor: item.fornecedor,
+            valorTotal: 0,
+            colaborador: "",
+            setor: "",
+            saldoSistema: 0,
+            contagemFisica: 0,
+            diferenca: 0,
+            dataOperacao: hoje,
+            responsavel: usuarioLogado,
+            classificacao: "",
+            destinatario: "",
+            aplicacao: "",
+            partyNumber: "",
+            localArmazenado: "",
+            numeroRequisicao: ""
+          });
+          filaEnvioLoteBg.push({
+            payload: {
+              usuarioEmail: usuarioLogado, tipoOperacao: "CADASTRO", data: hoje,
+              codigo: item.codigo, material: item.material, unidade: item.unidade,
+              fornecedor: item.fornecedor, valor: item.valor, minimo: item.minimo, quantidade: 0
+            }
+          });
+        });
 
-        alert(`✅ Importação concluída! ${sucessoCount} de ${novosItens.length} item(ns) cadastrado(s) com sucesso.`);
-        await carregarDadosPlanilha(false);
+        atualizarInterfaceCompleta();
+        alert(`✅ Importação aplicada na tela! ${novosItens.length} item(ns) carregado(s) e sincronizando com o Google Sheets em segundo plano.`);
+        processarFilaLoteEmSegundoPlano();
       } catch (err) {
         console.error(err);
         alert("Erro ao processar a planilha. Verifique se o formato está correto.");
-      } finally {
-        mostrarLoading(false);
       }
     }
 
@@ -2722,61 +2814,108 @@
 
       if (!confirm(`Confirmar a entrada de ${itensLoteEntrada.length} item(ns) vinculados à NF "${nfGeral || "S/N"}"?`)) return;
 
-      mostrarLoading(true, `Processando ${itensLoteEntrada.length} itens da NF...`);
       let entradasOk = 0;
 
-      try {
-        for (const item of itensLoteEntrada) {
-          if (item.quantidade <= 0) continue;
-          let itemCat = buscarItem(item.codigo);
+      for (const item of itensLoteEntrada) {
+        if (item.quantidade <= 0) continue;
+        let itemCat = buscarItem(item.codigo);
 
-          if (!itemCat && autoCadastrar) {
-            const resCad = await enviarPostGAS({
+        if (!itemCat && autoCadastrar) {
+          itemCat = {
+            codigo: item.codigo,
+            material: item.material,
+            unidade: item.unidade || "UN",
+            fornecedor: item.fornecedor || fornGeral,
+            valorUnitario: item.valorUnitario,
+            saldoAtual: 0,
+            estoqueMinimo: 1
+          };
+          listaEstoque.push(itemCat);
+          listaMovimentacoes.unshift({
+            linhaPlanilha: 0, tipoOperacao: "CADASTRO", codigo: itemCat.codigo, material: itemCat.material,
+            quantidade: 0, po: "", nf: "", fornecedor: itemCat.fornecedor, valorTotal: 0,
+            colaborador: "", setor: "", saldoSistema: 0, contagemFisica: 0, diferenca: 0,
+            dataOperacao: dataEntrada, responsavel: usuarioLogado, classificacao: "",
+            destinatario: "", aplicacao: "", partyNumber: "", localArmazenado: "", numeroRequisicao: ""
+          });
+          filaEnvioLoteBg.push({
+            payload: {
               usuarioEmail: usuarioLogado, tipoOperacao: "CADASTRO", data: dataEntrada,
-              codigo: item.codigo, material: item.material, unidade: item.unidade || "UN",
-              fornecedor: item.fornecedor || fornGeral, valor: item.valorUnitario, minimo: 1, quantidade: 0
-            });
-            if (resCad.status === "sucesso") {
-              itemCat = { codigo: item.codigo, material: item.material, unidade: item.unidade || "UN", fornecedor: item.fornecedor || fornGeral, valorUnitario: item.valorUnitario, saldoAtual: 0, estoqueMinimo: 1 };
-              listaEstoque.push(itemCat);
-            } else if (tratarErroRespostaGAS(resCad.mensagem)) {
-              return;
+              codigo: itemCat.codigo, material: itemCat.material, unidade: itemCat.unidade,
+              fornecedor: itemCat.fornecedor, valor: item.valorUnitario, minimo: 1, quantidade: 0
             }
-          }
+          });
+        }
 
-          if (!itemCat) continue;
+        if (!itemCat) continue;
 
-          const resEnt = await enviarPostGAS({
+        const valorTotalItem = Number((item.quantidade * item.valorUnitario).toFixed(2));
+        const poItem = item.po || poGeral;
+        const nfItem = item.nf || nfGeral;
+        const fornItem = item.fornecedor || fornGeral;
+        const pnItem = item.partyNumber || pnGeral;
+        const classItem = item.classificacao || classGeral;
+        const destItem = item.destinatario || destGeral;
+        const setorItem = item.setor || setorGeral;
+        const aplicItem = item.aplicacao || aplicGeral;
+        const localItem = item.localArmazenado || localGeral;
+
+        itemCat.saldoAtual = (Number(itemCat.saldoAtual) || 0) + Number(item.quantidade);
+        if (item.valorUnitario > 0) itemCat.valorUnitario = item.valorUnitario;
+        if (fornItem) itemCat.fornecedor = fornItem;
+
+        listaMovimentacoes.unshift({
+          linhaPlanilha: 0,
+          tipoOperacao: "ENTRADA",
+          codigo: itemCat.codigo,
+          material: itemCat.material,
+          quantidade: item.quantidade,
+          po: poItem,
+          nf: nfItem,
+          fornecedor: fornItem,
+          valorTotal: valorTotalItem,
+          colaborador: "",
+          setor: setorItem,
+          saldoSistema: 0,
+          contagemFisica: 0,
+          diferenca: 0,
+          dataOperacao: dataEntrada,
+          responsavel: usuarioLogado,
+          classificacao: classItem,
+          destinatario: destItem,
+          aplicacao: aplicItem,
+          partyNumber: pnItem,
+          localArmazenado: localItem,
+          numeroRequisicao: ""
+        });
+
+        filaEnvioLoteBg.push({
+          payload: {
             usuarioEmail: usuarioLogado, tipoOperacao: "ENTRADA",
             codigo: itemCat.codigo, material: itemCat.material,
             quantidade: item.quantidade,
-            valorTotal: Number((item.quantidade * item.valorUnitario).toFixed(2)),
-            po: item.po || poGeral,
-            nf: item.nf || nfGeral,
-            fornecedor: item.fornecedor || fornGeral,
-            partyNumber: item.partyNumber || pnGeral,
-            classificacao: item.classificacao || classGeral,
-            destinatario: item.destinatario || destGeral,
-            setor: item.setor || setorGeral,
-            aplicacao: item.aplicacao || aplicGeral,
-            localArmazenado: item.localArmazenado || localGeral,
+            valorTotal: valorTotalItem,
+            po: poItem,
+            nf: nfItem,
+            fornecedor: fornItem,
+            partyNumber: pnItem,
+            classificacao: classItem,
+            destinatario: destItem,
+            setor: setorItem,
+            aplicacao: aplicItem,
+            localArmazenado: localItem,
             data: dataEntrada
-          });
-          if (resEnt.status === "sucesso") entradasOk++;
-          else if (tratarErroRespostaGAS(resEnt.mensagem)) return;
-        }
-
-        limparLoteEntrada();
-        document.getElementById("form-entrada").reset();
-        document.getElementById("ent-data").value = new Date().toISOString().split("T")[0];
-        alert(`✅ Entrada em lote concluída! ${entradasOk} item(ns) lançado(s) e vinculado(s) à NF ${nfGeral || "informada"}.`);
-        await carregarDadosPlanilha(false);
-      } catch (err) {
-        console.error(err);
-        alert("Erro de comunicação durante a importação em lote: " + err.message);
-      } finally {
-        mostrarLoading(false);
+          }
+        });
+        entradasOk++;
       }
+
+      limparLoteEntrada();
+      document.getElementById("form-entrada").reset();
+      document.getElementById("ent-data").value = new Date().toISOString().split("T")[0];
+      atualizarInterfaceCompleta();
+      alert(`✅ Entrada em lote aplicada na tela! ${entradasOk} item(ns) lançado(s) e sincronizando com o Google Sheets em segundo plano.`);
+      processarFilaLoteEmSegundoPlano();
     }
   </script>
 </body>
