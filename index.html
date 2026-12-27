@@ -3514,6 +3514,14 @@
       if (!valor) return "";
       const str = String(valor).trim();
       if (/^\d{4}-\d{2}-\d{2}/.test(str)) return str.split("T")[0];
+      // Datas gravadas na planilha como número de série do Excel (ex.: 46345 = 19/11/2026)
+      if (/^\d+(\.\d+)?$/.test(str)) {
+        const serialExcel = Number(str);
+        if (serialExcel > 20000 && serialExcel < 80000) {
+          const baseExcel = Date.UTC(1899, 11, 30);
+          return new Date(baseExcel + Math.floor(serialExcel) * 86400000).toISOString().split("T")[0];
+        }
+      }
       const d = new Date(str);
       if (!isNaN(d.getTime())) return d.toISOString().split("T")[0];
       return str;
