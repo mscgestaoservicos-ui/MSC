@@ -244,6 +244,7 @@
         throw new Error("O Apps Script publicado ainda não possui a integração da Ferramentaria. Atualize a implantação do MSC.");
       }
       const estado = data.ferramentaria;
+      if (typeof colabAplicarDadosPlanilha === "function") colabAplicarDadosPlanilha(data);
       ferRevision = Number(estado.revision) || 0;
       return ferNormalizarEstado({
         acervo: estado.acervo || [],
@@ -1471,6 +1472,148 @@
       doc.save(`MSC_Ferramentaria_Movimentacao_${sufixo}_${dataHoje}.pdf`);
     }
 
+    // DOWNLOAD / EXPORTAÇÃO DA FERRAMENTARIA (mesmas funções do Almoxarifado, adaptadas)
+    function ferRotuloStatus(status) {
+      if (status === "DISPONIVEL") return "Disponível";
+      if (status === "EM_USO") return "Em Uso";
+      if (status === "CALIBRACAO") return "Em Calibração";
+      if (status === "QUARENTENA") return "Quarentena";
+      return status || "";
+    }
+
+    function ferObterDadosSaldoAcervo() {
+      return ferEstado.acervo.map(f => {
+        const item = ferNormalizarItemAcervo(f, ferEstado.emprestimos);
+        const emUso = ferCalcularQtdEmUsoAberta(item.codigo, ferEstado.emprestimos);
+        const posse = ferEstado.emprestimos
+          .filter(e => e.codigo === item.codigo && e.status === "ABERTO")
+          .map(e => `${e.colaborador || ""} (${e.os || ""})`.trim())
+          .join("; ");
+        return {
+          "Código": item.codigo, "Número de Série": item.numeroSerie || "",
+          "Ferramenta": item.nome, "Unidade": item.unidade || "UN",
+          "Disciplina": item.disciplina || "", "Local": item.local || "",
+          "Fornecedor": item.fornecedoresResumo || item.fornecedor || "",
+          "PO": item.po || "", "NF": item.nf || "",
+          "Exige Calibração": item.exigeCal || "", "Validade da Calibração": item.calibracao || "",
+          "Qtd Total": item.qtd, "Qtd em Uso": emUso, "Saldo Atual": item.saldoAtual ?? item.qtd,
+          "Estoque Mínimo": item.estoqueMinimo,
+          "Valor Unitário (R$)": item.valorUnitario,
+          "Valor Total do Acervo (R$)": Number((item.qtd * item.valorUnitario).toFixed(2)),
+          "Status": ferRotuloStatus(item.status),
+          "Em Posse de / OS": posse,
+          "Motivo (Quarentena/Calibração)": item.motivo || ""
+        };
+      });
+    }
+
+    function ferObterDadosCadastro() {
+      return ferEstado.acervo.map(f => {
+        const item = ferNormalizarItemAcervo(f, ferEstado.emprestimos);
+        return {
+          "Código": item.codigo, "Número de Série": item.numeroSerie || "",
+          "Ferramenta": item.nome, "Unidade": item.unidade || "UN",
+          "Disciplina": item.disciplina || "", "Local": item.local || "",
+          "Fornecedor": item.fornecedoresResumo || item.fornecedor || "",
+          "PO": item.po || "", "NF": item.nf || "",
+          "Exige Calibração": item.exigeCal || "", "Validade da Calibração": item.calibracao || "",
+          "Valor Unitário Cadastrado (R$)": item.valorUnitario,
+          "Estoque Mínimo": item.estoqueMinimo, "Qtd Total": item.qtd,
+          "Saldo Atual": item.saldoAtual ?? item.qtd,
+          "Status": ferRotuloStatus(item.status)
+        };
+      });
+    }
+
+    function ferObterDadosEmprestimos() {
+      const hoje = ferHojeISO();
+      return ferEstado.emprestimos.map(e => {
+        const itemCad = ferEstado.acervo.find(f => f.codigo === e.codigo);
+        const atrasado = e.status === "ABERTO" && e.previsao && e.previsao < hoje;
+        return {
+          "Data da Retirada": e.dataRetirada || "",
+          "Previsão de Devolução": e.previsao || "",
+          "Data da Devolução": e.dataDevolucao || "",
+          "Nº da OS / Frente de Serviço": e.os || "",
+          "Código": e.codigo || "", "Ferramenta": e.nome || "",
+          "Unidade": itemCad?.unidade || "UN",
+          "Qtd Solicitada": e.qtdSolicitada ?? e.qtdEntregue ?? 1,
+          "Qtd Entregue": e.qtdEntregue ?? e.qtdSolicitada ?? 1,
+          "Colaborador / Executante": e.colaborador || "",
+          "Disciplina / Setor": e.setor || "",
+          "Checklist / Acessórios": e.obs || e.observacoes || e.acessorios || "",
+          "Responsável": e.responsavel || "Ferramentaria",
+          "Status": e.status === "ABERTO" ? (atrasado ? "Em aberto (atrasado)" : "Em aberto") : "Devolvido"
+        };
+      });
+    }
+
+    function ferObterDadosQuarentena() {
+      return ferEstado.acervo
+        .filter(f => f.status === "QUARENTENA" || f.status === "CALIBRACAO")
+        .map(f => {
+          const item = ferNormalizarItemAcervo(f, ferEstado.emprestimos);
+          return {
+            "Código": item.codigo, "Número de Série": item.numeroSerie || "",
+            "Ferramenta": item.nome, "Disciplina": item.disciplina || "",
+            "Local": item.local || "", "Qtd Total": item.qtd,
+            "Status": ferRotuloStatus(item.status),
+            "Validade da Calibração": item.calibracao || "",
+            "Motivo": item.motivo || ""
+          };
+        });
+    }
+
+    function ferObterDadosEntradasLotes() {
+      return (ferEstado.entradasLotes || []).map(l => ({
+        "Data/Hora": l.dataHora || "", "Evento": l.evento || "",
+        "Código": l.codigo || "", "Número de Série": l.numeroSerie || "",
+        "Ferramenta": l.nome || "", "Unidade": l.unidade || "UN",
+        "Qtd Entrada": l.qtdEntrada ?? 0,
+        "Valor Unitário (R$)": l.valorUnitario ?? 0,
+        "Valor Total (R$)": l.valorTotal ?? 0,
+        "PO": l.po || "", "NF": l.nf || "", "Fornecedor": l.fornecedor || "",
+        "Local": l.local || "", "Validade da Calibração": l.calibracao || ""
+      }));
+    }
+
+    function ferObterDadosHistoricoCompleto() {
+      return (ferEstado.historico || []).map(h => ({
+        "Data": h.data || "", "Evento": h.evento || "",
+        "Código": h.codigo || "", "Ferramenta": h.nome || "",
+        "Detalhes": h.detalhes || ""
+      }));
+    }
+
+    function ferExportarExcelPorCategoria() {
+      if (typeof XLSX === "undefined") {
+        alert("Biblioteca de exportação Excel não carregada. Verifique sua conexão com a internet.");
+        return;
+      }
+      const categoria = document.getElementById("fer-categoria-download-excel")?.value || "TUDO";
+      const wb = XLSX.utils.book_new();
+      const dataHoje = ferHojeISO();
+      const adicionarAba = (dados, nomeAba) => XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(dados.length ? dados : [{}]), nomeAba);
+
+      let sufixoArquivo = "Completo";
+      if (categoria === "SALDO_ACERVO") { adicionarAba(ferObterDadosSaldoAcervo(), "Saldo do Acervo"); sufixoArquivo = "Saldo_do_Acervo"; }
+      else if (categoria === "EMPRESTIMOS") { adicionarAba(ferObterDadosEmprestimos(), "Emprestimos"); sufixoArquivo = "Emprestimos"; }
+      else if (categoria === "QUARENTENA") { adicionarAba(ferObterDadosQuarentena(), "Quarentena"); sufixoArquivo = "Quarentena"; }
+      else if (categoria === "ENTRADAS") { adicionarAba(ferObterDadosEntradasLotes(), "Entradas"); sufixoArquivo = "Entradas"; }
+      else if (categoria === "HISTORICO") { adicionarAba(ferObterDadosHistoricoCompleto(), "Historico"); sufixoArquivo = "Historico"; }
+      else if (categoria === "CADASTRO") { adicionarAba(ferObterDadosCadastro(), "Cadastro"); sufixoArquivo = "Cadastro"; }
+      else {
+        adicionarAba(ferObterDadosSaldoAcervo(), "Saldo do Acervo");
+        adicionarAba(ferObterDadosEmprestimos(), "Emprestimos");
+        adicionarAba(ferObterDadosQuarentena(), "Quarentena");
+        adicionarAba(ferObterDadosEntradasLotes(), "Entradas");
+        adicionarAba(ferObterDadosHistoricoCompleto(), "Historico");
+        adicionarAba(ferObterDadosCadastro(), "Cadastro");
+        sufixoArquivo = "Categorias_Completas";
+      }
+      XLSX.writeFile(wb, `MSC_Ferramentaria_${sufixoArquivo}_${dataHoje}.xlsx`);
+    }
+
     function ferDevolver(id, destino) {
       const emp = ferEstado.emprestimos.find(x => x.id === id);
       if (!emp) return;
@@ -2245,6 +2388,7 @@
           <button class="nav-btn" onclick="mudarAba('cadastro', this)">📦 Cadastrar Material</button>
           <button class="nav-btn" onclick="mudarAba('entrada', this)">📥 Entrada (Nota / PO)</button>
           <button class="nav-btn" onclick="mudarAba('saida', this)">📤 Saída / Requisição</button>
+          <button type="button" class="nav-btn" onclick="colabAbrirCadastro()">👥 Cadastrar Colaborador</button>
           <button class="nav-btn" onclick="mudarAba('inventario', this)">📋 Inventário Físico</button>
           <button class="nav-btn" id="nav-historico" style="display: none;" onclick="mudarAba('historico', this)">🕒 Histórico & Auditoria</button>
         </div>
@@ -2259,6 +2403,7 @@
         <div class="module-submenu" id="submenu-fermentaria">
           <button type="button" class="nav-btn fer-nav-btn active" onclick="mudarSubAbaFer('acervo', this)">📊 Estoque / Consulta Geral</button>
           <button type="button" class="nav-btn fer-nav-btn" onclick="mudarSubAbaFer('retirada', this)">📤 Retirada / Empréstimo</button>
+          <button type="button" class="nav-btn" onclick="colabAbrirCadastro()">👥 Cadastrar Colaborador</button>
           <button type="button" class="nav-btn fer-nav-btn" onclick="mudarSubAbaFer('devolucao', this)">↩️ Devoluções &amp; Pendências</button>
           <button type="button" class="nav-btn fer-nav-btn" onclick="mudarSubAbaFer('cadastro', this)">➕ Cadastrar Ferramenta</button>
           <button type="button" class="nav-btn fer-nav-btn" onclick="mudarSubAbaFer('quarentena', this)">⛔ Quarentena &amp; Manutenção</button>
@@ -2489,6 +2634,7 @@
                 <div class="form-group"><label>Número da Requisição *</label><input type="text" id="sai-requisicao" placeholder="Ex: REQ-00123" required autocomplete="off" /></div>
                 <div class="form-group"><label>Saldo Disponível</label><input type="number" id="sai-saldo-atual" readonly /></div>
                 <div class="form-group"><label>Quantidade Retirada *</label><input type="number" min="1" id="sai-qtd" autocomplete="off" /></div>
+                <div class="form-group"><label>Matrícula do Colaborador</label><input type="text" id="sai-matricula" placeholder="Digite a matrícula" autocomplete="off" oninput="colabPreencherPorMatricula('almoxarifado')" /></div>
                 <div class="form-group"><label>Colaborador Solicitante *</label><input type="text" id="sai-colaborador" placeholder="Nome completo" required autocomplete="off" /></div>
                 <div class="form-group">
                   <label>Setor / Área *</label>
@@ -2682,6 +2828,16 @@
             <span style="font-size: 13px; color: var(--text-muted);" id="fer-sync-status">Aguardando sincronização...</span>
           </div>
           <div class="topbar-actions">
+            <select id="fer-categoria-download-excel" title="Escolha a categoria para baixar em Excel">
+              <option value="TUDO">📥 Baixar Tudo (Abas Separadas)</option>
+              <option value="SALDO_ACERVO">📊 Saldo do Acervo</option>
+              <option value="EMPRESTIMOS">🔧 Empréstimos e Pendências</option>
+              <option value="QUARENTENA">⛔ Quarentena e Calibração</option>
+              <option value="ENTRADAS">📦 Entradas / Lotes (PO e NF)</option>
+              <option value="HISTORICO">🕒 Histórico Completo</option>
+              <option value="CADASTRO">🛠️ Cadastro de Ferramentas</option>
+            </select>
+            <button type="button" class="btn btn-primary" onclick="ferExportarExcelPorCategoria()">⬇️ Baixar Excel</button>
             <button type="button" class="btn btn-outline" onclick="ferSincronizarAgora(false)">🔄 Atualizar Base de Dados</button>
             <button type="button" class="btn btn-outline" onclick="alternarTema()">🌓 Tema</button>
           </div>
@@ -2783,6 +2939,10 @@
                   <div class="form-group">
                     <label>Nº da OS / Frente de Serviço *</label>
                     <input type="text" id="fer-ret-os" placeholder="Ex: OS-2026-0412 / Turbina 1" required />
+                  </div>
+                  <div class="form-group">
+                    <label>Matrícula do Colaborador</label>
+                    <input type="text" id="fer-ret-matricula" placeholder="Digite a matrícula" autocomplete="off" oninput="colabPreencherPorMatricula('ferramentaria')" />
                   </div>
                   <div class="form-group">
                     <label>Colaborador / Executante *</label>
@@ -3692,6 +3852,186 @@
       });
     }
 
+    // ===== CADASTRO DE COLABORADORES (acréscimo: matrícula -> nome e área) =====
+    // Um cadastro único, salvo na planilha (aba Colaboradores), valendo para
+    // Almoxarifado e Ferramentaria. Não altera nenhuma função que já existia:
+    // apenas preenche os campos de colaborador e setor que já estavam nas telas.
+    let listaColaboradores = [];
+
+    function colabNormalizarMatricula(valor) {
+      return String(valor || "").trim().replace(/\s+/g, "").toUpperCase();
+    }
+
+    function colabChaveMatricula(valor) {
+      const norm = colabNormalizarMatricula(valor);
+      return /^\d+$/.test(norm) ? norm.replace(/^0+(?=\d)/, "") : norm;
+    }
+
+    function colabAplicarDadosPlanilha(json) {
+      if (!json || !Array.isArray(json.colaboradores)) return;
+      listaColaboradores = json.colaboradores
+        .map(c => ({
+          matricula: colabNormalizarMatricula(c?.matricula),
+          nome: String(c?.nome || "").trim(),
+          area: String(c?.area || c?.setor || "").trim()
+        }))
+        .filter(c => c.matricula && c.nome);
+      colabRenderizarLista();
+    }
+
+    function colabBuscarPorMatricula(matricula) {
+      const chave = colabChaveMatricula(matricula);
+      if (!chave) return null;
+      return listaColaboradores.find(c => colabChaveMatricula(c.matricula) === chave) || null;
+    }
+
+    function colabPreencherSelectArea(selectId, area) {
+      const sel = document.getElementById(selectId);
+      if (!sel || !area) return;
+      const existe = Array.from(sel.options).some(o => o.value === area);
+      if (!existe) {
+        const opt = document.createElement("option");
+        opt.value = area;
+        opt.textContent = area;
+        sel.appendChild(opt);
+      }
+      sel.value = area;
+    }
+
+    function colabPreencherPorMatricula(modulo) {
+      const ehFer = modulo === "ferramentaria";
+      const campoMatricula = document.getElementById(ehFer ? "fer-ret-matricula" : "sai-matricula");
+      const campoNome = document.getElementById(ehFer ? "fer-ret-colab" : "sai-colaborador");
+      if (!campoMatricula || !campoNome) return;
+      const colaborador = colabBuscarPorMatricula(campoMatricula.value);
+      if (!colaborador) return;
+      campoNome.value = colaborador.nome;
+      colabPreencherSelectArea(ehFer ? "fer-ret-setor" : "sai-setor", colaborador.area);
+    }
+
+    function colabEscaparHTML(valor) {
+      return String(valor ?? "")
+        .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+    }
+
+    function colabAbrirCadastro() {
+      const overlay = document.getElementById("colab-modal-overlay");
+      if (!overlay) return;
+      overlay.style.display = "flex";
+      colabRenderizarLista();
+      document.getElementById("colab-matricula")?.focus();
+    }
+
+    function colabFecharCadastro() {
+      const overlay = document.getElementById("colab-modal-overlay");
+      if (overlay) overlay.style.display = "none";
+      colabLimparFormulario();
+    }
+
+    function colabLimparFormulario() {
+      const original = document.getElementById("colab-matricula-original");
+      const matricula = document.getElementById("colab-matricula");
+      const nome = document.getElementById("colab-nome");
+      const btn = document.getElementById("colab-btn-salvar");
+      if (original) original.value = "";
+      if (matricula) matricula.value = "";
+      if (nome) nome.value = "";
+      if (btn) btn.textContent = "➕ Cadastrar Colaborador";
+    }
+
+    function colabRenderizarLista() {
+      const tbody = document.getElementById("colab-tbody");
+      if (!tbody) return;
+      const busca = String(document.getElementById("colab-filtro")?.value || "").toLowerCase().trim();
+      const filtrados = listaColaboradores.filter(c =>
+        !busca || `${c.matricula} ${c.nome} ${c.area}`.toLowerCase().includes(busca)
+      );
+      tbody.innerHTML = filtrados.length ? filtrados.map(c => `
+        <tr>
+          <td><strong>${colabEscaparHTML(c.matricula)}</strong></td>
+          <td>${colabEscaparHTML(c.nome)}</td>
+          <td>${colabEscaparHTML(c.area || "-")}</td>
+          <td style="display:flex; gap:6px; flex-wrap:wrap;">
+            <button type="button" class="btn btn-outline btn-sm" onclick="colabEditar('${colabEscaparHTML(c.matricula)}')">✏️ Editar</button>
+            <button type="button" class="btn btn-danger btn-sm" onclick="colabRemover('${colabEscaparHTML(c.matricula)}')">🗑️ Remover</button>
+          </td>
+        </tr>
+      `).join("") : `<tr><td colspan="4" style="text-align:center; color: var(--text-muted);">Nenhum colaborador cadastrado ainda.</td></tr>`;
+    }
+
+    function colabEditar(matricula) {
+      const colaborador = colabBuscarPorMatricula(matricula);
+      if (!colaborador) return;
+      document.getElementById("colab-matricula-original").value = colaborador.matricula;
+      document.getElementById("colab-matricula").value = colaborador.matricula;
+      document.getElementById("colab-nome").value = colaborador.nome;
+      colabPreencherSelectArea("colab-area", colaborador.area);
+      document.getElementById("colab-btn-salvar").textContent = "💾 Salvar Alterações";
+      document.getElementById("colab-nome")?.focus();
+    }
+
+    async function colabSalvar(event) {
+      event.preventDefault();
+      const matriculaOriginal = colabNormalizarMatricula(document.getElementById("colab-matricula-original")?.value);
+      const matricula = colabNormalizarMatricula(document.getElementById("colab-matricula")?.value);
+      const nome = String(document.getElementById("colab-nome")?.value || "").trim();
+      const area = String(document.getElementById("colab-area")?.value || "").trim();
+      if (!matricula || !nome || !area) {
+        alert("Informe matrícula, nome e área do colaborador.");
+        return;
+      }
+      const btn = document.getElementById("colab-btn-salvar");
+      if (btn) btn.disabled = true;
+      try {
+        const resultado = await enviarPostGAS({
+          acao: matriculaOriginal ? "EDITAR_COLABORADOR" : "CADASTRAR_COLABORADOR",
+          usuarioEmail: usuarioLogado,
+          matriculaOriginal,
+          matricula,
+          nome,
+          area
+        });
+        if (resultado.status !== "sucesso") {
+          if (typeof tratarErroRespostaGAS === "function" && tratarErroRespostaGAS(resultado.mensagem)) return;
+          alert("❌ Erro: " + (resultado.mensagem || "Não foi possível salvar o colaborador."));
+          return;
+        }
+        colabAplicarDadosPlanilha(resultado);
+        colabLimparFormulario();
+        alert("✅ " + (resultado.mensagem || "Colaborador salvo com sucesso!"));
+      } catch (err) {
+        console.error(err);
+        alert("Erro de comunicação ao salvar colaborador: " + err.message);
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
+
+    async function colabRemover(matricula) {
+      const colaborador = colabBuscarPorMatricula(matricula);
+      if (!colaborador) return;
+      if (!confirm(`Remover o colaborador ${colaborador.nome} (matrícula ${colaborador.matricula}) do cadastro?`)) return;
+      try {
+        const resultado = await enviarPostGAS({
+          acao: "REMOVER_COLABORADOR",
+          usuarioEmail: usuarioLogado,
+          matricula: colaborador.matricula
+        });
+        if (resultado.status !== "sucesso") {
+          if (typeof tratarErroRespostaGAS === "function" && tratarErroRespostaGAS(resultado.mensagem)) return;
+          alert("❌ Erro: " + (resultado.mensagem || "Não foi possível remover o colaborador."));
+          return;
+        }
+        colabAplicarDadosPlanilha(resultado);
+        colabLimparFormulario();
+        alert("✅ " + (resultado.mensagem || "Colaborador removido do cadastro."));
+      } catch (err) {
+        console.error(err);
+        alert("Erro de comunicação ao remover colaborador: " + err.message);
+      }
+    }
+
     function aplicarDadosPlanilha(json) {
       listaEstoque = (json.estoque || []).slice(1).filter(r => {
         const codNorm = normalizarTexto(r[0]);
@@ -3743,6 +4083,7 @@
       });
 
       const usuarioAtualRow = listaUsuarios.find(u => u.email.toLowerCase().trim() === usuarioLogado.toLowerCase().trim());
+      colabAplicarDadosPlanilha(json);
       const ehAdmPlanilha = verificarPerfilAdmin(json) || (usuarioAtualRow ? verificarPerfilAdmin(usuarioAtualRow) : isAdmin);
       const ehLimitadoPlanilha = !ehAdmPlanilha && (
         verificarPerfilLimitado(json) ||
@@ -5707,5 +6048,51 @@
       }
     }
   </script>
+  <!-- CADASTRO DE COLABORADORES (acréscimo: matrícula -> nome e área) -->
+  <div id="colab-modal-overlay" style="display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55); z-index: 9999; align-items: center; justify-content: center; padding: 16px;">
+    <div style="background: var(--bg-card); color: var(--text-main); border-radius: 12px; width: 100%; max-width: 720px; max-height: 92vh; overflow-y: auto; padding: 20px; box-shadow: 0 20px 50px rgba(0,0,0,0.35);">
+      <div class="card-title" style="display: flex; justify-content: space-between; align-items: center;">
+        <span>👥 Cadastro de Colaboradores</span>
+        <button type="button" class="btn btn-outline" style="padding: 6px 10px;" onclick="colabFecharCadastro()">✕</button>
+      </div>
+      <p style="font-size: 13px; color: var(--text-muted); margin: 6px 0 14px;">Cadastre matrícula, nome e área uma única vez. Na saída do Almoxarifado e na retirada da Ferramentaria, ao digitar a matrícula, o nome e a área são preenchidos automaticamente.</p>
+      <form id="form-colab-cadastro" autocomplete="off" onsubmit="colabSalvar(event)">
+        <input type="hidden" id="colab-matricula-original" />
+        <div class="form-grid">
+          <div class="form-group"><label>Matrícula *</label><input type="text" id="colab-matricula" placeholder="Ex: 12345" required autocomplete="off" /></div>
+          <div class="form-group"><label>Nome do Colaborador *</label><input type="text" id="colab-nome" placeholder="Nome completo" required autocomplete="off" /></div>
+          <div class="form-group">
+            <label>Área / Setor *</label>
+            <select id="colab-area" required>
+              <option value="Manutenção Mecânica">Manutenção Mecânica</option>
+              <option value="Manutenção Elétrica">Manutenção Elétrica</option>
+              <option value="Instrumentação">Instrumentação</option>
+              <option value="Operação">Operação</option>
+              <option value="HSE / Segurança">HSE / Segurança</option>
+              <option value="Administrativo">Administrativo</option>
+              <option value="Eletromecânica">Eletromecânica</option>
+              <option value="Terceiros / Contratada">Terceiros / Contratada</option>
+            </select>
+          </div>
+        </div>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px;">
+          <button type="submit" class="btn btn-primary" id="colab-btn-salvar">➕ Cadastrar Colaborador</button>
+          <button type="button" class="btn btn-outline" onclick="colabLimparFormulario()">Limpar</button>
+        </div>
+      </form>
+      <div class="filter-bar" style="margin-top: 18px;">
+        <input type="text" id="colab-filtro" placeholder="🔍 Buscar por matrícula, nome ou área..." autocomplete="off" oninput="colabRenderizarLista()" style="width: 100%; max-width: 450px;" />
+      </div>
+      <div class="table-wrapper">
+        <table>
+          <thead>
+            <tr><th>Matrícula</th><th>Nome</th><th>Área / Setor</th><th>Ações</th></tr>
+          </thead>
+          <tbody id="colab-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
 </body>
 </html>
