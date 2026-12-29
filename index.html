@@ -363,6 +363,17 @@
       }
     };
 
+    // Cache local da Ferramentaria nao pode atravessar logout/login:
+    // em computador compartilhado, o retrato de um projeto/usuario nunca
+    // pode ser carregado (nem gravado) na sessao seguinte.
+    function ferLimparCacheLocal() {
+      if (ferFilaSyncPendente.length > 0) return false;
+      try { localStorage.removeItem(FER_STORAGE_KEY); } catch (e) {}
+      ferEstado = ferEstadoVazio();
+      ferRevision = 0;
+      return true;
+    }
+
     function ferCarregar() {
       try {
         const salvo = JSON.parse(localStorage.getItem(FER_STORAGE_KEY) || "null");
@@ -1923,6 +1934,39 @@
       color: #fff;
     }
 
+    /* Menu organizado por projeto (Novo Tempo Barcarena + PortoCem) */
+    .projeto-bloco {
+      border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 12px;
+      padding: 10px 10px 4px;
+      margin-bottom: 14px;
+      background: rgba(255,255,255,0.02);
+    }
+    .projeto-bloco.projeto-atual {
+      border-color: rgba(56, 189, 248, 0.65);
+      background: rgba(56, 189, 248, 0.08);
+      box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.35);
+    }
+    .projeto-titulo {
+      font-size: 13px; font-weight: 700; color: #e2e8f0;
+      padding: 6px 4px 10px; display: flex; align-items: center; gap: 8px;
+      text-transform: uppercase; letter-spacing: 0.4px;
+      width: 100%; background: none; border: none; cursor: pointer;
+      font-family: inherit; text-align: left;
+    }
+    .projeto-titulo .projeto-seta { margin-left: auto; transition: transform 0.2s; font-size: 11px; }
+    .projeto-bloco.projeto-expandido .projeto-seta { transform: rotate(90deg); }
+    .projeto-menus { display: none; }
+    .projeto-bloco.projeto-expandido .projeto-menus { display: block; }
+    .projeto-bloco.projeto-atual .projeto-titulo { color: #38bdf8; }
+    .projeto-badge {
+      font-size: 10px; font-weight: 700; color: #082f49;
+      background: #38bdf8; border-radius: 999px; padding: 2px 8px;
+      text-transform: none; letter-spacing: 0; display: none;
+    }
+    .projeto-bloco.projeto-atual .projeto-badge { display: inline-block; }
+    .projeto-modulo-btn { margin-bottom: 8px; }
+
     .sidebar-footer { margin-top: auto; padding-top: 16px; border-top: 1px solid rgba(255,255,255,0.1); font-size: 12px; color: #94a3b8; }
     .user-pill { background: rgba(255,255,255,0.07); padding: 10px; border-radius: 8px; margin-bottom: 10px; word-break: break-all; }
     .status {
@@ -1950,6 +1994,7 @@
     }
 
     .main-content { margin-left: 250px; padding: 24px 32px; width: calc(100% - 250px); }
+
 
     .topbar {
       display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
@@ -2376,14 +2421,15 @@
         <h2>MSC</h2>
         <span>Gestão de Materiais</span>
       </div>
-
-      <!-- MÓDULO 1: ALMOXARIFADO (Contém todas as opções do almoxarifado) -->
-      <div class="module-group" id="mod-group-almoxarifado">
-        <button type="button" class="module-btn active-module expanded" id="btn-mod-almoxarifado" onclick="alternarModulo('almoxarifado')">
+      <!-- Menu organizado por projeto: cada projeto com Almoxarifado e Ferramentaria -->
+      <div class="projeto-bloco" id="bloco-projeto-NOVO_TEMPO" data-projeto="NOVO_TEMPO">
+        <button type="button" class="projeto-titulo" aria-expanded="false" onclick="alternarProjetoMenu('NOVO_TEMPO')">🏭 Novo Tempo Barcarena <span class="projeto-badge">● em uso</span><span class="projeto-seta">▶</span></button>
+        <div class="projeto-menus">
+        <button type="button" class="module-btn projeto-modulo-btn" data-projeto="NOVO_TEMPO" data-modulo="almoxarifado" onclick="abrirModuloDoProjeto('NOVO_TEMPO', 'almoxarifado', this)">
           <span>📦 Almoxarifado</span>
           <span class="chevron">▶</span>
         </button>
-        <div class="module-submenu open" id="submenu-almoxarifado">
+        <div class="submenu-slot" id="slot-NOVO_TEMPO-almoxarifado"><div class="module-submenu open" id="submenu-almoxarifado">
           <button class="nav-btn active" onclick="mudarAba('visao-geral', this)">📊 Visão Geral & Saldo</button>
           <button class="nav-btn" onclick="mudarAba('cadastro', this)">📦 Cadastrar Material</button>
           <button class="nav-btn" onclick="mudarAba('entrada', this)">📥 Entrada (Nota / PO)</button>
@@ -2391,16 +2437,12 @@
           <button type="button" class="nav-btn" onclick="colabAbrirCadastro()">👥 Cadastrar Colaborador</button>
           <button class="nav-btn" onclick="mudarAba('inventario', this)">📋 Inventário Físico</button>
           <button class="nav-btn" id="nav-historico" style="display: none;" onclick="mudarAba('historico', this)">🕒 Histórico & Auditoria</button>
-        </div>
-      </div>
-
-      <!-- MÓDULO 2: FERRAMENTARIA -->
-      <div class="module-group" id="mod-group-fermentaria">
-        <button type="button" class="module-btn" id="btn-mod-fermentaria" onclick="alternarModulo('fermentaria')">
+        </div></div>
+        <button type="button" class="module-btn projeto-modulo-btn" data-projeto="NOVO_TEMPO" data-modulo="fermentaria" onclick="abrirModuloDoProjeto('NOVO_TEMPO', 'fermentaria', this)">
           <span>🛠️ Ferramentaria</span>
           <span class="chevron">▶</span>
         </button>
-        <div class="module-submenu" id="submenu-fermentaria">
+        <div class="submenu-slot" id="slot-NOVO_TEMPO-fermentaria"><div class="module-submenu" id="submenu-fermentaria">
           <button type="button" class="nav-btn fer-nav-btn active" onclick="mudarSubAbaFer('acervo', this)">📊 Estoque / Consulta Geral</button>
           <button type="button" class="nav-btn fer-nav-btn" onclick="mudarSubAbaFer('retirada', this)">📤 Retirada / Empréstimo</button>
           <button type="button" class="nav-btn" onclick="colabAbrirCadastro()">👥 Cadastrar Colaborador</button>
@@ -2408,6 +2450,23 @@
           <button type="button" class="nav-btn fer-nav-btn" onclick="mudarSubAbaFer('cadastro', this)">➕ Cadastrar Ferramenta</button>
           <button type="button" class="nav-btn fer-nav-btn" onclick="mudarSubAbaFer('quarentena', this)">⛔ Quarentena &amp; Manutenção</button>
           <button type="button" class="nav-btn fer-nav-btn" id="nav-fer-historico" style="display: none;" onclick="mudarSubAbaFer('historico', this)">🕒 Histórico</button>
+        </div></div>
+        </div>
+      </div>
+
+      <div class="projeto-bloco" id="bloco-projeto-PORTOCEM" data-projeto="PORTOCEM">
+        <button type="button" class="projeto-titulo" aria-expanded="false" onclick="alternarProjetoMenu('PORTOCEM')">🏭 PortoCem <span class="projeto-badge">● em uso</span><span class="projeto-seta">▶</span></button>
+        <div class="projeto-menus">
+        <button type="button" class="module-btn projeto-modulo-btn" data-projeto="PORTOCEM" data-modulo="almoxarifado" onclick="abrirModuloDoProjeto('PORTOCEM', 'almoxarifado', this)">
+          <span>📦 Almoxarifado</span>
+          <span class="chevron">▶</span>
+        </button>
+        <div class="submenu-slot" id="slot-PORTOCEM-almoxarifado"></div>
+        <button type="button" class="module-btn projeto-modulo-btn" data-projeto="PORTOCEM" data-modulo="fermentaria" onclick="abrirModuloDoProjeto('PORTOCEM', 'fermentaria', this)">
+          <span>🛠️ Ferramentaria</span>
+          <span class="chevron">▶</span>
+        </button>
+        <div class="submenu-slot" id="slot-PORTOCEM-fermentaria"></div>
         </div>
       </div>
 
@@ -2758,6 +2817,7 @@
         </section>
       </div>
 
+
       <!-- MÓDULO INDEPENDENTE (FORA DO BLOCO ALMOXARIFADO): USUÁRIOS & ACESSOS -->
       <div id="modulo-usuarios" style="display: none;">
         <div class="topbar">
@@ -2786,6 +2846,14 @@
                 </select>
               </div>
               <div class="form-group">
+                <label>Projetos Liberados *</label>
+                <select id="usr-projetos" required>
+                  <option value="NOVO_TEMPO">🏭 Somente Novo Tempo Barcarena</option>
+                  <option value="PORTOCEM">🏭 Somente PortoCem</option>
+                  <option value="AMBOS">🏭 Novo Tempo Barcarena e PortoCem</option>
+                </select>
+              </div>
+              <div class="form-group">
                 <label>Módulos Liberados *</label>
                 <select id="usr-modulos" required>
                   <option value="AMBOS">📦 + 🛠️ Almoxarifado e Ferramentaria</option>
@@ -2808,12 +2876,13 @@
                   <th>Nome</th>
                   <th>Perfil</th>
                   <th>Módulos Permitidos</th>
+                  <th>Projetos Liberados</th>
                   <th>Status da Senha</th>
                   <th>Ações</th>
                 </tr>
               </thead>
               <tbody id="tbody-usuarios">
-                <tr><td colspan="6" style="text-align:center; color: var(--text-muted);">Nenhum usuário cadastrado.</td></tr>
+                <tr><td colspan="7" style="text-align:center; color: var(--text-muted);">Nenhum usuário cadastrado.</td></tr>
               </tbody>
             </table>
           </div>
@@ -3262,12 +3331,129 @@
       "ompower_user_modulos"
     ];
 
+
     let usuarioLogado = "";
     let tokenSessao = "";
     let isAdmin = false;
     let isLimited = false;
     let acessoLiberadoBlocos = false;
     let modulosPermitidosUsuario = "NENHUM"; // acesso só após autenticação e leitura das permissões
+    // ===== ACRESCENTADO (dois projetos: Novo Tempo Barcarena + PortoCem) =====
+    const PROJETOS_MSC = { NOVO_TEMPO: "Novo Tempo Barcarena", PORTOCEM: "PortoCem" };
+    let projetoAtualMSC = "NOVO_TEMPO";
+    let projetosPermitidosUsuario = "NOVO_TEMPO"; // NOVO_TEMPO | PORTOCEM | AMBOS
+    let projetoMenuAberto = null; // sanfona: os dois projetos começam fechados ao entrar
+    function normalizarProjetosPermitidos(valor) {
+      const txt = String(valor || "").toUpperCase();
+      const nt = txt.includes("NOVO") || txt.includes("AMBOS") || txt.includes("TODOS");
+      const pc = txt.includes("PORTO") || txt.includes("AMBOS") || txt.includes("TODOS");
+      if (nt && pc) return "AMBOS";
+      if (pc) return "PORTOCEM";
+      return "NOVO_TEMPO"; // vazio/desconhecido = comportamento atual (só Novo Tempo)
+    }
+    function podeAcessarProjeto(projeto) {
+      if (isAdmin) return true;
+      const p = normalizarProjetosPermitidos(projetosPermitidosUsuario);
+      return p === "AMBOS" || p === projeto;
+    }
+    function atualizarSeletorProjeto() {
+      // Menu por projeto: destaca o bloco do projeto aberto e o módulo ativo,
+      // e move as abas (submenus) para dentro do bloco do projeto atual.
+      document.querySelectorAll(".projeto-bloco").forEach(bloco => {
+        bloco.classList.toggle("projeto-atual", bloco.dataset.projeto === projetoAtualMSC);
+        const expandido = bloco.dataset.projeto === projetoMenuAberto;
+        bloco.classList.toggle("projeto-expandido", expandido);
+        bloco.querySelector(".projeto-titulo")?.setAttribute("aria-expanded", expandido ? "true" : "false");
+      });
+      const moduloAtualMenu = (typeof moduloAtivo !== "undefined") ? moduloAtivo : "";
+      document.querySelectorAll(".projeto-modulo-btn").forEach(btn => {
+        const ativo = btn.dataset.projeto === projetoAtualMSC && btn.dataset.modulo === moduloAtualMenu;
+        btn.classList.toggle("active-module", ativo);
+        btn.classList.toggle("expanded", ativo);
+      });
+      const slotAlmox = document.getElementById("slot-" + projetoAtualMSC + "-almoxarifado");
+      const subAlmox = document.getElementById("submenu-almoxarifado");
+      if (slotAlmox && subAlmox && subAlmox.parentElement !== slotAlmox) slotAlmox.appendChild(subAlmox);
+      const slotFer = document.getElementById("slot-" + projetoAtualMSC + "-fermentaria");
+      const subFer = document.getElementById("submenu-fermentaria");
+      if (slotFer && subFer && subFer.parentElement !== slotFer) slotFer.appendChild(subFer);
+    }
+    function alternarProjetoMenu(projeto) {
+      // Sanfona: clicar no projeto abre os menus dele e fecha o outro;
+      // clicar de novo no projeto aberto fecha. Só mexe no menu lateral,
+      // não troca de projeto nem altera a tela atual.
+      const destino = projeto === "PORTOCEM" ? "PORTOCEM" : "NOVO_TEMPO";
+      projetoMenuAberto = (projetoMenuAberto === destino) ? null : destino;
+      atualizarSeletorProjeto();
+    }
+    function podeAcessarModuloNoProjeto(projeto, modulo) {
+      if (!podeAcessarProjeto(projeto)) return false;
+      if (isAdmin) return true;
+      if (modulo === "almoxarifado") return modulosPermitidosUsuario === "AMBOS" || modulosPermitidosUsuario === "ALMOXARIFADO";
+      if (modulo === "fermentaria") return modulosPermitidosUsuario === "AMBOS" || modulosPermitidosUsuario === "FERRAMENTARIA";
+      return false;
+    }
+    async function abrirModuloDoProjeto(projeto, modulo, btn) {
+      const destino = projeto === "PORTOCEM" ? "PORTOCEM" : "NOVO_TEMPO";
+      if (!podeAcessarProjeto(destino)) {
+        alert("Acesso negado: o ADM não liberou o projeto " + PROJETOS_MSC[destino] + " para você.");
+        atualizarSeletorProjeto();
+        return;
+      }
+      if (!podeAcessarModuloNoProjeto(destino, modulo)) {
+        const nomeModulo = modulo === "fermentaria" ? "Ferramentaria" : "Almoxarifado";
+        alert("Acesso negado: o ADM não liberou permissão para você acessar o módulo " + nomeModulo + ".");
+        atualizarSeletorProjeto();
+        return;
+      }
+      if (destino !== projetoAtualMSC) {
+        const trocou = await trocarProjetoMSC(destino);
+        if (!trocou || projetoAtualMSC !== destino) return;
+      }
+      projetoMenuAberto = destino;
+      const contId = modulo === "fermentaria" ? "modulo-fermentaria" : "modulo-almoxarifado";
+      const cont = document.getElementById(contId);
+      const jaAberto = moduloAtivo === modulo && cont && cont.style.display !== "none";
+      if (jaAberto) {
+        // Já está neste módulo (ex.: acabou de trocar de projeto): só garante as abas abertas.
+        document.getElementById(modulo === "fermentaria" ? "submenu-fermentaria" : "submenu-almoxarifado")?.classList.add("open");
+        atualizarSeletorProjeto();
+        return;
+      }
+      alternarModulo(modulo);
+      atualizarSeletorProjeto();
+    }
+    async function trocarProjetoMSC(novoProjeto) {
+      const destino = novoProjeto === "PORTOCEM" ? "PORTOCEM" : "NOVO_TEMPO";
+      if (destino === projetoAtualMSC) { atualizarSeletorProjeto(); return true; }
+      if (!podeAcessarProjeto(destino)) {
+        alert("Acesso negado: o ADM não liberou o projeto " + PROJETOS_MSC[destino] + " para você.");
+        atualizarSeletorProjeto();
+        return false;
+      }
+      if (typeof ferFilaSyncPendente !== "undefined" && ferFilaSyncPendente.length > 0) {
+        alert("Há uma sincronização da Ferramentaria pendente. Aguarde concluir antes de trocar de projeto.");
+        atualizarSeletorProjeto();
+        return false;
+      }
+      projetoAtualMSC = destino;
+      sessionStorage.setItem("ompower_projeto_atual", projetoAtualMSC);
+      // Limpa o estado local para nunca misturar dados dos dois projetos.
+      ultimoHashDados = "";
+      listaEstoque = []; listaMovimentacoes = [];
+      if (typeof ferEstado !== "undefined") {
+        ferEstado = { acervo: [], emprestimos: [], entradasLotes: [], historico: [] };
+        ferRevision = 0;
+        try { localStorage.removeItem(FER_STORAGE_KEY); } catch (e) {}
+        if (typeof ferAtualizarTudo === "function") ferAtualizarTudo();
+      }
+      atualizarSeletorProjeto();
+      await carregarDadosPlanilha(false);
+      if (typeof ferSincronizarAgora === "function" && podeAcessarModulo("fermentaria")) ferSincronizarAgora(true);
+      atualizarSeletorProjeto();
+      return true;
+    }
+    // ===== fim do acréscimo dois projetos =====
     let emailPendenteTroca = "";
     let listaEstoque = [];
     let listaMovimentacoes = [];
@@ -3321,6 +3507,7 @@
     }
 
     function podeAcessarModulo(modulo) {
+      if (!podeAcessarProjeto(projetoAtualMSC)) return false;
       if (isAdmin) return true;
       if (modulo === "usuarios") return false;
       const modNorm = normalizarTexto(modulo);
@@ -3377,6 +3564,7 @@
         mscAtualizarVisibilidadeProgressoPorModulo();
       }
       renderizarTabelaUsuarios();
+      atualizarSeletorProjeto();
     }
 
     function alternarModulo(modulo) {
@@ -3398,19 +3586,19 @@
       const contUsr = document.getElementById("modulo-usuarios");
 
       if (modulo === "almoxarifado") {
-        const jaAtivo = btnAlmox.classList.contains("active-module") && contAlmox.style.display !== "none";
+        const jaAtivo = btnAlmox?.classList.contains("active-module") && contAlmox.style.display !== "none";
         if (jaAtivo) {
           subAlmox.classList.toggle("open");
-          btnAlmox.classList.toggle("expanded");
+          btnAlmox?.classList.toggle("expanded");
         } else {
           moduloAtivo = "almoxarifado";
           if (typeof ferFecharModalEdicao === "function") ferFecharModalEdicao();
           if (contUsr) contUsr.style.display = "none";
-          if (btnUsr) btnUsr.classList.remove("active");
+              if (btnUsr) btnUsr.classList.remove("active");
           subAlmox.classList.add("open");
-          btnAlmox.classList.add("expanded", "active-module");
+          btnAlmox?.classList.add("expanded", "active-module");
           subFerm.classList.remove("open");
-          btnFerm.classList.remove("expanded", "active-module");
+          btnFerm?.classList.remove("expanded", "active-module");
           contAlmox.style.display = "";
           contFerm.style.display = "none";
           const abaAtiva = document.querySelector("#modulo-almoxarifado .tab-section.active");
@@ -3424,19 +3612,19 @@
           }
         }
       } else if (modulo === "fermentaria") {
-        const jaAtivo = btnFerm.classList.contains("active-module") && contFerm.style.display !== "none";
+        const jaAtivo = btnFerm?.classList.contains("active-module") && contFerm.style.display !== "none";
         if (jaAtivo) {
           subFerm.classList.toggle("open");
-          btnFerm.classList.toggle("expanded");
+          btnFerm?.classList.toggle("expanded");
         } else {
           moduloAtivo = "fermentaria";
           if (typeof fecharModalEdicao === "function") fecharModalEdicao();
           if (contUsr) contUsr.style.display = "none";
-          if (btnUsr) btnUsr.classList.remove("active");
+              if (btnUsr) btnUsr.classList.remove("active");
           subFerm.classList.add("open");
-          btnFerm.classList.add("expanded", "active-module");
+          btnFerm?.classList.add("expanded", "active-module");
           subAlmox.classList.remove("open");
-          btnAlmox.classList.remove("expanded", "active-module");
+          btnAlmox?.classList.remove("expanded", "active-module");
           contAlmox.style.display = "none";
           contFerm.style.display = "";
           document.body.classList.remove("visao-geral-fixa");
@@ -3456,6 +3644,7 @@
     }
 
     function limparSessaoStorage() {
+      if (typeof ferLimparCacheLocal === "function") ferLimparCacheLocal();
       limparSessaoLocalStorageLegada();
       CHAVES_SESSAO_USUARIO.forEach(chave => sessionStorage.removeItem(chave));
     }
@@ -3483,7 +3672,7 @@
 
     function montarUrlGetGAS() {
       const token = obterTokenAtivo();
-      return `${APPS_SCRIPT_URL}?chave=${encodeURIComponent(CHAVE_SECRETA)}&email=${encodeURIComponent(usuarioLogado)}&token=${encodeURIComponent(token)}&_t=${Date.now()}`;
+      return `${APPS_SCRIPT_URL}?chave=${encodeURIComponent(CHAVE_SECRETA)}&email=${encodeURIComponent(usuarioLogado)}&token=${encodeURIComponent(token)}&projeto=${encodeURIComponent(projetoAtualMSC)}&_t=${Date.now()}`;
     }
 
     async function enviarPostGAS(payload) {
@@ -3497,6 +3686,7 @@
         headers: { "Content-Type": "text/plain;charset=utf-8" },
         body: JSON.stringify({
           chave: CHAVE_SECRETA,
+          projeto: projetoAtualMSC,
           ...(tokenAtual ? { token: tokenAtual } : {}),
           ...payload
         })
@@ -3661,6 +3851,8 @@
         if (el) el.value = hoje;
       });
 
+      projetoAtualMSC = sessionStorage.getItem("ompower_projeto_atual") === "PORTOCEM" ? "PORTOCEM" : "NOVO_TEMPO";
+      projetosPermitidosUsuario = normalizarProjetosPermitidos(sessionStorage.getItem("ompower_projetos_permitidos"));
       const emailSalvo = sessionStorage.getItem("ompower_user_email");
       const tokenSalvo = sessionStorage.getItem("ompower_user_token");
       if (emailSalvo && emailSalvo.trim().length > 0 && tokenSalvo && tokenSalvo.trim().length > 0) {
@@ -3708,6 +3900,9 @@
         const limitadoDetectado = !adminDetectado && verificarPerfilLimitado(res);
         const liberadoDetectado = adminDetectado || verificarAcessoLiberadoBlocos(res);
         const modulosDetectados = adminDetectado ? "AMBOS" : extrairModulosDeRegistro(res);
+        projetosPermitidosUsuario = adminDetectado ? "AMBOS" : normalizarProjetosPermitidos(res.projetosPermitidos);
+        if (!podeAcessarProjeto(projetoAtualMSC)) projetoAtualMSC = projetosPermitidosUsuario === "PORTOCEM" ? "PORTOCEM" : "NOVO_TEMPO";
+        sessionStorage.setItem("ompower_projetos_permitidos", projetosPermitidosUsuario);
         const tokenRecebido = String(res.token || "").trim();
 
         if (res.trocarSenha) {
@@ -3767,6 +3962,8 @@
           const limitadoDetectado = !adminDetectado && verificarPerfilLimitado(res);
           const liberadoDetectado = adminDetectado || verificarAcessoLiberadoBlocos(res);
           const modulosDetectados = adminDetectado ? "AMBOS" : (extrairModulosDeRegistro(res) || sessionStorage.getItem("ompower_user_modulos") || "AMBOS");
+          projetosPermitidosUsuario = adminDetectado ? "AMBOS" : normalizarProjetosPermitidos(res.projetosPermitidos || sessionStorage.getItem("ompower_projetos_permitidos"));
+          sessionStorage.setItem("ompower_projetos_permitidos", projetosPermitidosUsuario);
           const tokenAtual = String(res.token || obterTokenAtivo() || "").trim();
           salvarSessaoLocal(emailPendenteTroca, tokenAtual, adminDetectado, limitadoDetectado, liberadoDetectado, modulosDetectados);
           iniciarSessao(emailPendenteTroca, adminDetectado, tokenAtual, limitadoDetectado, liberadoDetectado, modulosDetectados);
@@ -3865,7 +4062,9 @@
         adm: verificarPerfilAdmin(json),
         lim: verificarPerfilLimitado(json),
         lib: verificarAcessoLiberadoBlocos(json),
-        mod: extrairModulosDeRegistro(json)
+        mod: extrairModulosDeRegistro(json),
+        proj: projetoAtualMSC,
+        projs: json.projetosPermitidos || ""
       });
     }
 
@@ -4095,7 +4294,8 @@
           nome: String(r[1] || "").trim(),
           pendente: String(r[2] || "").toUpperCase().trim() === "SIM",
           perfil: perfilBruto,
-          modulos
+          modulos,
+          projetos: ehPerfilAdminLocal(perfilBruto) ? "AMBOS" : normalizarProjetosPermitidos(r[5])
         };
       });
 
@@ -4120,6 +4320,9 @@
       sessionStorage.setItem("ompower_user_limited", ehLimitadoPlanilha ? "true" : "false");
       sessionStorage.setItem("ompower_user_liberado_blocos", (!ehAdmPlanilha && ehLiberadoPlanilha) ? "true" : "false");
       sessionStorage.setItem("ompower_user_modulos", modulosPlanilha);
+      projetosPermitidosUsuario = ehAdmPlanilha ? "AMBOS" : normalizarProjetosPermitidos(json.projetosPermitidos || (usuarioAtualRow ? usuarioAtualRow.projetos : projetosPermitidosUsuario));
+      sessionStorage.setItem("ompower_projetos_permitidos", projetosPermitidosUsuario);
+      atualizarSeletorProjeto();
       aplicarVisibilidadeAdmin(ehAdmPlanilha, ehLimitadoPlanilha, ehLiberadoPlanilha, modulosPlanilha);
     }
 
@@ -4242,9 +4445,11 @@
       const tituloInicial = document.getElementById("page-title");
       if (tituloInicial) tituloInicial.textContent = "Selecione um módulo para começar";
 
+      atualizarSeletorProjeto();
       iniciarMonitoramentoAcesso();
       carregarDadosPlanilha(false);
       if (typeof ferCarregar === "function") {
+        if (typeof ferLimparCacheLocal === "function") ferLimparCacheLocal();
         ferCarregar();
         ferAtualizarTudo();
         if (podeAcessarModulo("fermentaria")) {
@@ -4334,6 +4539,7 @@
         renderizacaoPendenteBg = false;
         atualizarInterfaceCompleta();
       }
+      if (typeof atualizarSeletorProjeto === "function") atualizarSeletorProjeto();
     }
 
     function mostrarLoading(ativo, texto = "Sincronizando...", origem = obterModuloAtivoAtual()) {
@@ -5330,12 +5536,21 @@
                <option value="FERRAMENTARIA" ${modAtual === "FERRAMENTARIA" ? "selected" : ""}>🛠️ Somente Ferramentaria</option>
              </select>`;
 
+        const projAtual = ehAdm ? "AMBOS" : normalizarProjetosPermitidos(u.projetos);
+        const celulaProjetos = ehAdm
+          ? `<span class="badge badge-ok">🏭 Ambos (ADM)</span>`
+          : `<select onchange="alterarProjetosUsuario('${u.email.replace(/'/g, "\\'")}', this.value)" style="padding: 6px 10px; font-size: 12px; min-width: 210px;">
+               <option value="NOVO_TEMPO" ${projAtual === "NOVO_TEMPO" ? "selected" : ""}>🏭 Somente Novo Tempo Barcarena</option>
+               <option value="PORTOCEM" ${projAtual === "PORTOCEM" ? "selected" : ""}>🏭 Somente PortoCem</option>
+               <option value="AMBOS" ${projAtual === "AMBOS" ? "selected" : ""}>🏭 Novo Tempo e PortoCem</option>
+             </select>`;
         return `
           <tr>
             <td><strong>${u.email}</strong></td>
             <td>${u.nome}</td>
             <td>${badgePerfil}</td>
             <td>${celulaModulos}</td>
+            <td>${celulaProjetos}</td>
             <td>${u.pendente ? '<span class="badge badge-low">Aguardando 1º Acesso</span>' : '<span class="badge badge-ok">Ativa</span>'}</td>
             <td style="display: flex; gap: 6px; flex-wrap: wrap;">
               ${!ehAdm ? `
@@ -5353,7 +5568,7 @@
             </td>
           </tr>
         `;
-      }).join("") : `<tr><td colspan="6" style="text-align:center; color: var(--text-muted);">Nenhum usuário cadastrado.</td></tr>`;
+      }).join("") : `<tr><td colspan="7" style="text-align:center; color: var(--text-muted);">Nenhum usuário cadastrado.</td></tr>`;
     }
 
     // LÓGICA DE FORMULÁRIOS
@@ -5695,6 +5910,7 @@
           senhaPadrao,
           perfil: configAcesso.perfil,
           modulosPermitidos: configAcesso.modulosPermitidos,
+          projetosPermitidos: document.getElementById("usr-projetos")?.value || "NOVO_TEMPO",
           acessoAlmoxarifado: configAcesso.acessoAlmoxarifado,
           acessoFerramentaria: configAcesso.acessoFerramentaria
         });
@@ -5747,6 +5963,17 @@
       } finally {
         mostrarLoading(false);
       }
+    }
+
+    async function alterarProjetosUsuario(emailAlvo, projetos) {
+      if (!isAdmin) return;
+      mostrarLoading(true, `Atualizando projetos de ${emailAlvo}...`);
+      try {
+        const res = await enviarPostGAS({ acao: "ALTERAR_PROJETOS_USUARIO", usuarioEmail: usuarioLogado, emailAlvo, projetosPermitidos: projetos });
+        if (res.status === "sucesso") { alert("✅ Projetos liberados atualizados para " + emailAlvo + "!"); await carregarDadosPlanilha(false); }
+        else { if (tratarErroRespostaGAS(res.mensagem)) return; alert("❌ " + (res.mensagem || "Não foi possível alterar os projetos.")); await carregarDadosPlanilha(false); }
+      } catch (err) { alert("Erro de comunicação ao atualizar os projetos do usuário."); }
+      finally { mostrarLoading(false); }
     }
 
     async function alternarLiberacaoUsuario(emailAlvo, liberar, modulosAtuais = "AMBOS") {
