@@ -169,6 +169,7 @@
       const itens = Array.isArray(acervo) ? acervo.map(f => ferNormalizarItemAcervo(f, ferEstado.emprestimos)) : [];
       const hoje = ferHojeISO();
       const total = itens.reduce((acc, f) => acc + f.qtd, 0);
+      const itensCadastrados = itens.length;
       const disp = itens.filter(f => f.status === "DISPONIVEL" && (f.saldoAtual ?? 0) > 0).reduce((acc, f) => acc + (f.saldoAtual ?? f.qtd), 0);
       const uso = ferEstado.emprestimos
         .filter(e => e.status === "ABERTO")
@@ -176,7 +177,7 @@
       const quar = itens.filter(f => f.status === "QUARENTENA" || f.status === "CALIBRACAO").reduce((acc, f) => acc + f.qtd, 0);
       const valorTotal = itens.reduce((acc, f) => acc + f.valorTotal, 0);
       const atraso = ferEstado.emprestimos.filter(e => e.status === "ABERTO" && e.previsao && e.previsao < hoje).length;
-      return { total, disp, uso, quar, atraso, valorTotal };
+      return { total, itensCadastrados, disp, uso, quar, atraso, valorTotal };
     }
 
     function ferSetStatusSync(mensagem, cor) {
@@ -226,6 +227,7 @@
     }
 
     async function ferBuscarDadosPlanilha() {
+      const projetoDaBuscaFer = (typeof projetoAtualMSC !== "undefined") ? projetoAtualMSC : "";
       if (typeof montarUrlGetGAS !== "function") {
         throw new Error("A conexão principal do MSC ainda não está disponível.");
       }
@@ -244,6 +246,7 @@
         throw new Error("O Apps Script publicado ainda não possui a integração da Ferramentaria. Atualize a implantação do MSC.");
       }
       const estado = data.ferramentaria;
+      if (typeof projetoAtualMSC !== "undefined" && projetoAtualMSC !== projetoDaBuscaFer) return null;
       if (typeof colabAplicarDadosPlanilha === "function") colabAplicarDadosPlanilha(data);
       ferRevision = Number(estado.revision) || 0;
       return ferNormalizarEstado({
@@ -303,6 +306,7 @@
           ferSalvarFilaSync();
         }
         const remoto = await ferBuscarDadosPlanilha();
+        if (!remoto) { ferSincronizarAgora(true); return; }
         ferEstado = remoto;
         window.MSC_FERRAMENTARIA_ADAPTER.salvarEstadoExterno(ferEstado);
         if (!silencioso || !usuarioEstaEditandoAlgo()) {
@@ -321,7 +325,9 @@
             try {
               ferFilaSyncPendente = [];
               ferSalvarFilaSync();
-              ferEstado = await ferBuscarDadosPlanilha();
+              const estadoOficialFer = await ferBuscarDadosPlanilha();
+              if (!estadoOficialFer) return;
+              ferEstado = estadoOficialFer;
               window.MSC_FERRAMENTARIA_ADAPTER.salvarEstadoExterno(ferEstado);
               ferAtualizarTudo();
               ferSetStatusSync(`✅ Sincronizado com Google Sheets às ${new Date().toLocaleTimeString("pt-BR")}`, "var(--text-muted)");
@@ -421,11 +427,11 @@
         if (btnAlmox) btnAlmox.classList.remove("active-module", "expanded");
         document.getElementById("submenu-fermentaria")?.classList.add("open");
         document.getElementById("submenu-almoxarifado")?.classList.remove("open");
-        document.body.classList.remove("visao-geral-fixa");
       }
       if (typeof mscAtualizarVisibilidadeProgressoPorModulo === "function") {
         mscAtualizarVisibilidadeProgressoPorModulo();
       }
+      document.body.classList.toggle("visao-geral-fixa", subId === "acervo");
 
       document.querySelectorAll(".fer-subpanel").forEach(p => {
         p.classList.remove("active");
@@ -446,7 +452,7 @@
         devolucao: "Ferramentaria — Devoluções & Pendências",
         cadastro: "Ferramentaria — Cadastrar Ferramenta",
         quarentena: "Ferramentaria — Quarentena & Manutenção",
-        historico: "Ferramentaria — Histórico"
+        historico: "Ferramentaria — Histórico & Auditoria"
       };
       const tituloEl = document.getElementById("fer-page-title");
       if (tituloEl) tituloEl.textContent = titulosFer[subId] || "Ferramentaria";
@@ -470,7 +476,7 @@
     }
 
     function ferRegistrarHistorico(evento, codigo, nome, detalhes) {
-      const registro = { data: ferHojeISO(), evento, codigo, nome, detalhes };
+      const registro = { data: ferHojeISO(), evento, codigo, nome, detalhes, responsavel: (typeof usuarioLogado !== "undefined" && usuarioLogado) ? usuarioLogado : "Ferramentaria" };
       ferEstado.historico.unshift(registro);
       return registro;
     }
@@ -565,7 +571,7 @@
       ferEstado = ferSincronizarSaldosEstado(ferEstado);
       const resumo = ferCalcularResumoAcervo(ferEstado.acervo);
 
-      document.getElementById("fer-kpi-total").textContent = resumo.total;
+      document.getElementById("fer-kpi-total").textContent = resumo.itensCadastrados;
       document.getElementById("fer-kpi-disp").textContent = resumo.disp;
       document.getElementById("fer-kpi-uso").textContent = resumo.uso;
       document.getElementById("fer-kpi-atraso").textContent = resumo.atraso;
@@ -635,6 +641,8 @@
         <div class="form-group"><label>Valor Unitário (R$)</label><input type="number" step="0.01" min="0" id="fer-edit-valor" value="${item.valorUnitario || 0}" /></div>
         <div class="form-group"><label>Estoque Mínimo *</label><input type="number" min="0" id="fer-edit-minimo" value="${item.estoqueMinimo ?? 1}" required /></div>
         <div class="form-group"><label>Local / Gaveta / Painel</label><input type="text" id="fer-edit-local" value="${ferEscaparHTML(item.local || "")}" /></div>
+        <div class="form-group"><label>PO (Pedido de Compra)</label><input type="text" id="fer-edit-po" value="${ferEscaparHTML(item.po || "")}" /></div>
+        <div class="form-group"><label>Nota Fiscal (NF)</label><input type="text" id="fer-edit-nf" value="${ferEscaparHTML(item.nf || "")}" /></div>
       `;
       desativarSugestoesNavegador(document.getElementById("fer-edit-campos-grid"));
       document.getElementById("fer-edit-modal-overlay").style.display = "flex";
@@ -682,12 +690,14 @@
       item.valorUnitario = Math.max(0, ferNumeroSeguro(document.getElementById("fer-edit-valor").value, 0));
       item.estoqueMinimo = Math.max(0, parseInt(document.getElementById("fer-edit-minimo").value, 10) || 0);
       item.local = document.getElementById("fer-edit-local").value.trim() || item.local;
+      item.po = document.getElementById("fer-edit-po").value.trim();
+      item.nf = document.getElementById("fer-edit-nf").value.trim();
       ferEstado.acervo[idx] = ferNormalizarItemAcervo(item, ferEstado.emprestimos);
       ferAtualizarSaldoMaterialEmTempoReal(item.codigo);
 
       const saldoAtual = ferEstado.acervo.find(f => f.codigo === item.codigo)?.saldoAtual ?? 0;
       const detalheQtd = qtdAnterior !== novaQtd ? `Qtd: ${qtdAnterior} -> ${novaQtd} ${item.unidade} | ` : `Qtd: ${novaQtd} ${item.unidade} | `;
-      const historicoAtual = ferRegistrarHistorico("EDITAR_CADASTRO", item.codigo, item.nome, `Cadastro atualizado (${detalheQtd}Saldo Atual: ${saldoAtual} | Mín: ${item.estoqueMinimo})`);
+      const historicoAtual = ferRegistrarHistorico("EDITAR_CADASTRO", item.codigo, item.nome, `Cadastro atualizado (${detalheQtd}Saldo Atual: ${saldoAtual} | Mín: ${item.estoqueMinimo}${item.po ? ` | PO: ${item.po}` : ""}${item.nf ? ` | NF: ${item.nf}` : ""})`);
       ferSalvar("EDITAR_CADASTRO", { historicoAtual });
       ferFecharModalEdicao();
       ferAtualizarTudo();
@@ -1179,6 +1189,30 @@
       }).join("");
     }
 
+    function ferRotuloTipoSaida(emp) {
+      const tipo = emp?.tipoSaida || (emp?.status === "CONSUMO" ? "CONSUMO" : emp?.status === "ENTREGUE_SETOR" ? "ENTREGA_SETOR" : "EMPRESTIMO");
+      if (tipo === "CONSUMO") return "Consumo (sem devolução)";
+      if (tipo === "ENTREGA_SETOR") return "Entrega ao setor (sem devolução)";
+      return "Empréstimo (com devolução)";
+    }
+
+    function ferAtualizarTipoSaida() {
+      const tipo = document.getElementById("fer-ret-tipo")?.value || "EMPRESTIMO";
+      const emprestimo = tipo === "EMPRESTIMO";
+      const previsaoEl = document.getElementById("fer-ret-previsao");
+      const osEl = document.getElementById("fer-ret-os");
+      if (previsaoEl) previsaoEl.required = emprestimo;
+      if (osEl) osEl.required = emprestimo;
+      const ajuda = document.getElementById("fer-ret-tipo-ajuda");
+      if (ajuda) {
+        ajuda.textContent = emprestimo
+          ? "Empréstimo: fica em aberto em Devoluções & Pendências até o colaborador devolver."
+          : tipo === "CONSUMO"
+            ? "Consumo: baixa definitiva do estoque, sem pendência de devolução. OS e previsão não são obrigatórias."
+            : "Entrega ao setor: baixa definitiva do estoque da ferramentaria, o item fica no setor de destino, sem pendência. OS e previsão não são obrigatórias.";
+      }
+    }
+
     function ferRegistrarRetirada(e) {
       e.preventDefault();
 
@@ -1209,8 +1243,10 @@
         }
       }
 
+      const tipoSaida = document.getElementById("fer-ret-tipo")?.value || "EMPRESTIMO";
+      const semDevolucao = tipoSaida !== "EMPRESTIMO";
       const dataRetirada = document.getElementById("fer-ret-data").value || ferHojeISO();
-      const previsao = document.getElementById("fer-ret-previsao").value;
+      const previsao = semDevolucao ? "" : document.getElementById("fer-ret-previsao").value;
       const os = document.getElementById("fer-ret-os").value.trim();
       const colaborador = document.getElementById("fer-ret-colab").value.trim();
       const setor = document.getElementById("fer-ret-setor").value;
@@ -1236,21 +1272,23 @@
           turno,
           obs,
           responsavel: usuarioLogado || "Ferramentaria",
-          status: "ABERTO"
+          tipoSaida,
+          status: semDevolucao ? (tipoSaida === "CONSUMO" ? "CONSUMO" : "ENTREGUE_SETOR") : "ABERTO"
         };
         ferEstado.emprestimos.unshift(emp);
+        if (semDevolucao) item.qtd = Math.max(0, (Number(item.qtd) || 0) - i.qtdEntregue);
         ferAtualizarSaldoMaterialEmTempoReal(item.codigo);
         const itemAtualizado = ferEstado.acervo.find(f => f.codigo === item.codigo);
         const saldoRestante = itemAtualizado ? itemAtualizado.saldoAtual : 0;
 
         ultimoEmp = emp;
         ultimoHist = ferRegistrarHistorico(
-          "RETIRADA", emp.codigo, emp.nome,
-          `Qtd: ${i.qtdSolicitada} | Entregue: ${i.qtdEntregue} | Saldo Atual: ${saldoRestante} | ${emp.os} | ${emp.colaborador} (${emp.setor})`
+          semDevolucao ? tipoSaida : "RETIRADA", emp.codigo, emp.nome,
+          `Qtd: ${i.qtdSolicitada} | Entregue: ${i.qtdEntregue} | Saldo Atual: ${saldoRestante} | ${emp.os} | ${emp.colaborador} (${emp.setor}) | ${ferRotuloTipoSaida(emp)}`
         );
       }
 
-      ferSalvar("RETIRADA", { emprestimoAtual: ultimoEmp, historicoAtual: ultimoHist });
+      ferSalvar(semDevolucao ? tipoSaida : "RETIRADA", { emprestimoAtual: ultimoEmp, historicoAtual: ultimoHist });
       ferItensFichaRetirada = [];
       e.target.reset();
       ferResetarCamposRetirada();
@@ -1375,6 +1413,7 @@
             <td><strong>${ferEscaparHTML(e.codigo || "-")}</strong></td>
             <td>${ferEscaparHTML(e.nome || "-")}</td>
             <td><strong>${qtd}</strong></td>
+            <td>${ferEscaparHTML(ferRotuloTipoSaida(e))}</td>
             <td>${ferEscaparHTML(e.colaborador || "-")}</td>
             <td>${ferEscaparHTML(e.setor || "-")}</td>
             <td>${ferEscaparHTML(e.responsavel || "Ferramentaria")}</td>
@@ -1383,12 +1422,14 @@
                 ? `${temControleTotalBlocos() ? `<button type="button" class="btn btn-outline btn-sm" onclick="ferAbrirEdicaoRetirada('${ferEscaparJS(e.id)}')">✏️ Editar</button>` : ""}
                    <button type="button" class="btn btn-success btn-sm" onclick="ferDevolver('${ferEscaparJS(e.id)}', 'DISPONIVEL')">✅ OK</button>
                    <button type="button" class="btn btn-danger btn-sm" onclick="ferDevolver('${ferEscaparJS(e.id)}', 'QUARENTENA')">⛔ Quarentena</button>`
+                : e.status === "CONSUMO" ? `<span class="badge badge-info">Consumo</span>`
+                : e.status === "ENTREGUE_SETOR" ? `<span class="badge badge-info">Entregue ao setor</span>`
                 : `<span class="badge badge-ok">Devolvido</span>`
               }
             </td>
           </tr>
         `;
-      }).join("") : `<tr><td colspan="9" style="text-align:center; color: var(--text-muted);">Nenhuma movimentação encontrada.</td></tr>`;
+      }).join("") : `<tr><td colspan="10" style="text-align:center; color: var(--text-muted);">Nenhuma movimentação encontrada.</td></tr>`;
     }
 
     function ferExportarMovimentacaoColaboradorExcel() {
@@ -1411,6 +1452,7 @@
           "Material": e.nome || "",
           "Unidade": itemCad?.unidade || "UN",
           "Qtd Retirada": e.qtdEntregue ?? e.qtdSolicitada ?? 1,
+          "Tipo de Saída": ferRotuloTipoSaida(e),
           "Colaborador": e.colaborador || "",
           "Setor / Área": e.setor || "",
           "Responsável": e.responsavel || "Ferramentaria",
@@ -1554,7 +1596,8 @@
           "Disciplina / Setor": e.setor || "",
           "Checklist / Acessórios": e.obs || e.observacoes || e.acessorios || "",
           "Responsável": e.responsavel || "Ferramentaria",
-          "Status": e.status === "ABERTO" ? (atrasado ? "Em aberto (atrasado)" : "Em aberto") : "Devolvido"
+          "Tipo de Saída": ferRotuloTipoSaida(e),
+          "Status": e.status === "ABERTO" ? (atrasado ? "Em aberto (atrasado)" : "Em aberto") : e.status === "CONSUMO" ? "Consumo (sem devolução)" : e.status === "ENTREGUE_SETOR" ? "Entregue ao setor (sem devolução)" : "Devolvido"
         };
       });
     }
@@ -1592,7 +1635,7 @@
       return (ferEstado.historico || []).map(h => ({
         "Data": h.data || "", "Evento": h.evento || "",
         "Código": h.codigo || "", "Ferramenta": h.nome || "",
-        "Detalhes": h.detalhes || ""
+        "Detalhes": h.detalhes || "", "Responsável": h.responsavel || "-"
       }));
     }
 
@@ -1740,22 +1783,26 @@
         const posseInfo = empAberto
           ? `<strong>${ferEscaparHTML(empAberto.colaborador)}</strong><br><span style="font-size:11.5px; color:var(--text-muted);">${ferEscaparHTML(empAberto.os)} • Entregue: ${empAberto.qtdEntregue ?? empAberto.qtdSolicitada ?? 1}</span>`
           : "-";
-        const docInfo = [item.po, item.nf].filter(Boolean).join(" / ") || "-";
-        const fornInfo = item.fornecedor ? `<br><span style="font-size:11.5px; color:var(--text-muted);">${ferEscaparHTML(item.fornecedor)}</span>` : "";
         const serieInfo = item.numeroSerie ? `<br><span style="font-size:11.5px; color:var(--text-muted);">Série: ${ferEscaparHTML(item.numeroSerie)}</span>` : "";
-        const metaExtra = `Saldo Atual: ${item.saldoAtual ?? item.qtd} / ${item.qtd} ${item.unidade} • ${item.valorTotal.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}`;
+        const valorUnitInfo = Number(item.valorUnitario || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
         return `
           <tr>
             <td><strong>${ferEscaparHTML(item.codigo)}</strong>${serieInfo}</td>
-            <td>${ferEscaparHTML(item.nome)}<br><span style="font-size:11.5px; color:var(--text-muted);">${ferEscaparHTML(metaExtra)}</span></td>
+            <td>${ferEscaparHTML(item.nome)}</td>
+            <td>${ferEscaparHTML(item.unidade || "UN")}</td>
+            <td>${ferEscaparHTML(item.fornecedor || "-")}</td>
+            <td>${ferEscaparHTML(item.po || "-")}</td>
+            <td>${ferEscaparHTML(item.nf || "-")}</td>
             <td>${ferEscaparHTML(item.disciplina)}</td>
-            <td>${ferEscaparHTML(docInfo)}${fornInfo}</td>
             <td>${ferEscaparHTML(item.local)}</td>
+            <td>${item.qtd}</td>
+            <td>${valorUnitInfo}</td>
+            <td><strong>${item.saldoAtual ?? item.qtd}</strong></td>
             <td>${ferEscaparHTML(item.calibracao || (item.exigeCal === "SIM" ? "Pendente" : "N/A"))}</td>
             <td>${ferBadgeStatus(item.status)}</td>
             <td>${posseInfo}</td>
-            <td style="display:flex; gap:6px; flex-wrap:wrap;">
+            <td style="white-space: nowrap;">
               ${item.status === "DISPONIVEL" ? (
                 temControleTotalBlocos()
                   ? `<button class="btn btn-warning btn-sm" onclick="ferBloquear('${ferEscaparJS(item.codigo)}', 'CALIBRACAO')">📏 Calibrar</button>
@@ -1765,7 +1812,7 @@
             </td>
           </tr>
         `;
-      }).join("") : `<tr><td colspan="9" style="text-align:center; color:var(--text-muted);">Nenhum item encontrado.</td></tr>`;
+      }).join("") : `<tr><td colspan="15" style="text-align:center; color:var(--text-muted);">Nenhum item encontrado.</td></tr>`;
     }
 
     function ferRenderizarQuarentena() {
@@ -1783,21 +1830,101 @@
       `).join("") : `<tr><td colspan="6" style="text-align:center; color:var(--text-muted);">Nenhum item bloqueado.</td></tr>`;
     }
 
+    function ferPopularFiltrosHistorico() {
+      const montar = (id, valores, rotuloTodos) => {
+        const select = document.getElementById(id);
+        if (!select) return;
+        const valorAtual = select.value;
+        const opcoes = [...new Set(valores.map(v => String(v || "").trim()).filter(Boolean))]
+          .sort((a, b) => a.localeCompare(b));
+        select.innerHTML = `<option value="TODOS">${rotuloTodos}</option>` +
+          opcoes.map(o => `<option value="${ferEscaparHTML(o)}">${ferEscaparHTML(o)}</option>`).join("");
+        if (opcoes.includes(valorAtual)) select.value = valorAtual;
+      };
+      montar("fer-filtro-hist-tipo", ferEstado.historico.map(h => h.evento), "Todas as Operações");
+      montar("fer-filtro-hist-responsavel", ferEstado.historico.map(h => h.responsavel), "Todos os Responsáveis");
+    }
+
     function ferRenderizarHistorico() {
       const tbody = document.getElementById("fer-tbody-historico");
+      ferPopularFiltrosHistorico();
       const busca = (document.getElementById("fer-filtro-hist").value || "").toLowerCase();
-      const lista = ferEstado.historico.filter(h =>
-        `${h.data} ${h.evento} ${h.codigo} ${h.nome} ${h.detalhes}`.toLowerCase().includes(busca)
-      );
-      tbody.innerHTML = lista.length ? lista.map(h => `
+      const tipo = document.getElementById("fer-filtro-hist-tipo")?.value || "TODOS";
+      const responsavelFiltro = document.getElementById("fer-filtro-hist-responsavel")?.value || "TODOS";
+      const lista = ferEstado.historico.map((h, idx) => ({ h, idx })).filter(({ h }) => {
+        if (tipo !== "TODOS" && h.evento !== tipo) return false;
+        if (responsavelFiltro !== "TODOS" && String(h.responsavel || "").trim() !== responsavelFiltro) return false;
+        return `${h.data} ${h.evento} ${h.codigo} ${h.nome} ${h.detalhes} ${h.responsavel || ""}`.toLowerCase().includes(busca);
+      });
+      const podeEditarHistorico = typeof temControleTotalBlocos === "function" && temControleTotalBlocos();
+      tbody.innerHTML = lista.length ? lista.map(({ h, idx }) => `
         <tr>
           <td>${ferEscaparHTML(h.data)}</td>
           <td><span class="badge badge-info">${ferEscaparHTML(h.evento)}</span></td>
           <td><strong>${ferEscaparHTML(h.codigo)}</strong></td>
           <td>${ferEscaparHTML(h.nome)}</td>
           <td>${ferEscaparHTML(h.detalhes)}</td>
+          <td>
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
+              <span>${ferEscaparHTML(h.responsavel || "-")}</span>
+              ${podeEditarHistorico ? `
+                <span style="display: inline-flex; gap: 6px;">
+                  <button type="button" class="btn btn-outline" style="padding: 4px 8px; font-size: 11.5px;" onclick="ferEditarHistorico(${idx})">✏️</button>
+                  <button type="button" class="btn btn-danger" style="padding: 4px 8px; font-size: 11.5px;" onclick="ferRemoverHistorico(${idx})">🗑️</button>
+                </span>
+              ` : ""}
+            </div>
+          </td>
         </tr>
-      `).join("") : `<tr><td colspan="5" style="text-align:center; color:var(--text-muted);">Sem registros no histórico.</td></tr>`;
+      `).join("") : `<tr><td colspan="6" style="text-align:center; color:var(--text-muted);">Sem registros no histórico.</td></tr>`;
+    }
+
+    let ferContextoEdicaoHistorico = null;
+
+    function ferEditarHistorico(idx) {
+      if (typeof podeExecutarAcaoSensivel === "function" && !podeExecutarAcaoSensivel("editar registros do histórico da Ferramentaria")) return;
+      const registro = ferEstado.historico[idx];
+      if (!registro) return;
+      ferContextoEdicaoHistorico = idx;
+      document.getElementById("fer-hist-edit-data").value = registro.data || "";
+      document.getElementById("fer-hist-edit-evento").value = registro.evento || "";
+      document.getElementById("fer-hist-edit-codigo").value = registro.codigo || "";
+      document.getElementById("fer-hist-edit-nome").value = registro.nome || "";
+      document.getElementById("fer-hist-edit-responsavel").value = registro.responsavel || "-";
+      document.getElementById("fer-hist-edit-detalhes").value = registro.detalhes || "";
+      document.getElementById("fer-hist-edit-modal-overlay").style.display = "flex";
+    }
+
+    function ferFecharEdicaoHistorico() {
+      ferContextoEdicaoHistorico = null;
+      document.getElementById("fer-hist-edit-modal-overlay").style.display = "none";
+    }
+
+    function ferSalvarEdicaoHistorico(event) {
+      event.preventDefault();
+      if (typeof podeExecutarAcaoSensivel === "function" && !podeExecutarAcaoSensivel("editar registros do histórico da Ferramentaria")) return;
+      const registro = ferEstado.historico[ferContextoEdicaoHistorico];
+      if (!registro) { ferFecharEdicaoHistorico(); return; }
+      registro.data = document.getElementById("fer-hist-edit-data").value || registro.data;
+      registro.evento = document.getElementById("fer-hist-edit-evento").value.trim() || registro.evento;
+      registro.codigo = document.getElementById("fer-hist-edit-codigo").value.trim() || registro.codigo;
+      registro.nome = document.getElementById("fer-hist-edit-nome").value.trim() || registro.nome;
+      registro.detalhes = document.getElementById("fer-hist-edit-detalhes").value.trim();
+      ferSalvar("EDITAR_HISTORICO", { historicoAtual: registro });
+      ferFecharEdicaoHistorico();
+      ferAtualizarTudo();
+      alert("✅ Registro do histórico atualizado.");
+    }
+
+    function ferRemoverHistorico(idx) {
+      if (typeof podeExecutarAcaoSensivel === "function" && !podeExecutarAcaoSensivel("excluir registros do histórico da Ferramentaria")) return;
+      const registro = ferEstado.historico[idx];
+      if (!registro) return;
+      if (!confirm(`Excluir este registro do histórico?\n\n${registro.data} — ${registro.evento} — ${registro.codigo} ${registro.nome}\n${registro.detalhes}`)) return;
+      ferEstado.historico.splice(idx, 1);
+      ferSalvar("REMOVER_HISTORICO", {});
+      ferAtualizarTudo();
+      alert("✅ Registro do histórico excluído.");
     }
   </script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
@@ -2136,6 +2263,56 @@
         z-index: 2;
         box-shadow: inset 0 -1px 0 var(--border);
       }
+      body.visao-geral-fixa #modulo-fermentaria {
+        display: flex;
+        flex-direction: column;
+        flex: 1;
+        min-height: 0;
+        overflow: hidden;
+      }
+      body.visao-geral-fixa #modulo-fermentaria .fer-subpanels {
+        display: flex;
+        flex-direction: column;
+        flex: 1;
+        min-height: 0;
+        overflow: hidden;
+      }
+      #fer-panel-acervo.active {
+        display: flex;
+        flex-direction: column;
+        flex: 1;
+        min-height: 0;
+        overflow: hidden;
+      }
+      #fer-panel-acervo.active .kpi-grid {
+        flex-shrink: 0;
+      }
+      #fer-panel-acervo.active > .card {
+        display: flex;
+        flex-direction: column;
+        flex: 1;
+        min-height: 0;
+        margin-bottom: 0;
+        overflow: hidden;
+      }
+      #fer-panel-acervo.active > .card .card-title,
+      #fer-panel-acervo.active > .card .filter-bar {
+        flex-shrink: 0;
+      }
+      #fer-panel-acervo.active > .card .table-wrapper {
+        flex: 1;
+        min-height: 0;
+        max-height: none;
+        overflow-y: auto;
+        overflow-x: auto;
+      }
+      #fer-panel-acervo.active > .card thead th {
+        position: sticky;
+        top: 0;
+        background: var(--bg-card);
+        z-index: 2;
+        box-shadow: inset 0 -1px 0 var(--border);
+      }
     }
 
     #edit-modal-overlay {
@@ -2378,6 +2555,47 @@
     </div>
   </div>
 
+  <div id="fer-hist-edit-modal-overlay" style="display:none; position:fixed; inset:0; z-index:10050; background:rgba(15,23,42,.65); align-items:center; justify-content:center; padding:20px; overflow-y:auto;">
+    <div class="edit-modal-box">
+      <div class="card-title">
+        <span id="fer-hist-edit-modal-titulo">Editar Registro do Histórico</span>
+        <button type="button" class="btn btn-outline" style="padding: 6px 10px;" onclick="ferFecharEdicaoHistorico()">✕</button>
+      </div>
+      <form id="form-fer-hist-edicao" autocomplete="off" onsubmit="ferSalvarEdicaoHistorico(event)">
+        <div class="form-grid">
+          <div class="form-group">
+            <label for="fer-hist-edit-data">Data</label>
+            <input type="date" id="fer-hist-edit-data" />
+          </div>
+          <div class="form-group">
+            <label for="fer-hist-edit-evento">Evento / Operação</label>
+            <input type="text" id="fer-hist-edit-evento" />
+          </div>
+          <div class="form-group">
+            <label for="fer-hist-edit-codigo">Código</label>
+            <input type="text" id="fer-hist-edit-codigo" />
+          </div>
+          <div class="form-group">
+            <label for="fer-hist-edit-nome">Ferramenta</label>
+            <input type="text" id="fer-hist-edit-nome" />
+          </div>
+          <div class="form-group">
+            <label for="fer-hist-edit-responsavel">Responsável</label>
+            <input type="text" id="fer-hist-edit-responsavel" readonly />
+          </div>
+          <div class="form-group" style="grid-column: 1 / -1;">
+            <label for="fer-hist-edit-detalhes">Detalhes</label>
+            <textarea id="fer-hist-edit-detalhes" rows="3" style="width: 100%;"></textarea>
+          </div>
+        </div>
+        <div style="margin-top: 20px; display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap;">
+          <button type="button" class="btn btn-outline" onclick="ferFecharEdicaoHistorico()">Cancelar</button>
+          <button type="submit" class="btn btn-primary">Salvar Alterações</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <div id="login-screen">
     <div class="login-box">
       <h1>MSC</h1>
@@ -2449,7 +2667,7 @@
           <button type="button" class="nav-btn fer-nav-btn" onclick="mudarSubAbaFer('devolucao', this)">↩️ Devoluções &amp; Pendências</button>
           <button type="button" class="nav-btn fer-nav-btn" onclick="mudarSubAbaFer('cadastro', this)">➕ Cadastrar Ferramenta</button>
           <button type="button" class="nav-btn fer-nav-btn" onclick="mudarSubAbaFer('quarentena', this)">⛔ Quarentena &amp; Manutenção</button>
-          <button type="button" class="nav-btn fer-nav-btn" id="nav-fer-historico" style="display: none;" onclick="mudarSubAbaFer('historico', this)">🕒 Histórico</button>
+          <button type="button" class="nav-btn fer-nav-btn" id="nav-fer-historico" style="display: none;" onclick="mudarSubAbaFer('historico', this)">🕒 Histórico & Auditoria</button>
         </div></div>
         </div>
       </div>
@@ -2570,6 +2788,9 @@
             <div class="filter-bar">
               <input type="text" id="filtro-cad-existente" placeholder="Filtrar itens já cadastrados para conferir código..." autocomplete="off" oninput="renderizarListaCadastro()" style="width: 100%; max-width: 450px;" />
             </div>
+              <div class="filter-bar">
+                <input type="text" id="leitor-cad-almox" placeholder="📷 Leitor de código de barras: clique aqui e bipe o código de barras..." autocomplete="off" onkeydown="mscLeitorCodigoBarras(event, 'cadastro-almox')" style="width: 100%; max-width: 450px; border: 2px dashed var(--primary);" />
+              </div>
             <form id="form-cadastro" autocomplete="off" onsubmit="registrarOperacao(event, 'CADASTRO')">
               <div class="form-grid">
                 <div class="form-group"><label>Código do Item *</label><input type="text" id="cad-codigo" placeholder="Ex: FER-001" required autocomplete="off" /></div>
@@ -2654,6 +2875,9 @@
             <div class="filter-bar">
               <input type="text" id="filtro-ent-material" placeholder="🔍 Filtrar material por código ou descrição..." autocomplete="off" oninput="filtrarSelectMaterial('ent-codigo', this.value)" style="width: 100%; max-width: 450px;" />
             </div>
+              <div class="filter-bar">
+                <input type="text" id="leitor-ent-almox" placeholder="📷 Leitor de código de barras: clique aqui e bipe o código de barras..." autocomplete="off" onkeydown="mscLeitorCodigoBarras(event, 'entrada-almox')" style="width: 100%; max-width: 450px; border: 2px dashed var(--primary);" />
+              </div>
             <form id="form-entrada" autocomplete="off" onsubmit="registrarOperacao(event, 'ENTRADA')">
               <div class="form-grid">
                 <div class="form-group"><label>Material (Código) *</label><select id="ent-codigo" required onchange="preencherDadosEntrada()"></select></div>
@@ -2684,6 +2908,9 @@
             <div class="filter-bar">
               <input type="text" id="filtro-sai-material" placeholder="🔍 Filtrar material por código ou descrição..." autocomplete="off" oninput="filtrarSelectMaterial('sai-codigo', this.value)" style="width: 100%; max-width: 450px;" />
             </div>
+              <div class="filter-bar">
+                <input type="text" id="leitor-sai-almox" placeholder="📷 Leitor de código de barras: clique aqui e bipe o código de barras..." autocomplete="off" onkeydown="mscLeitorCodigoBarras(event, 'saida-almox')" style="width: 100%; max-width: 450px; border: 2px dashed var(--primary);" />
+              </div>
             <form id="form-saida" autocomplete="off" onsubmit="registrarOperacao(event, 'SAIDA')">
               <div class="msc-highlight-field">
                 <label for="sai-codigo">Material (Código) *</label>
@@ -2917,9 +3144,9 @@
           <div id="fer-panel-acervo" class="fer-subpanel active">
             <div class="kpi-grid">
               <div class="kpi-card">
-                <span>TOTAL NO ACERVO</span>
+                <span>ITENS CADASTRADOS</span>
                 <h3 id="fer-kpi-total">0</h3>
-                <div class="kpi-sub">Itens/patrimônios ativos</div>
+                <div class="kpi-sub">Materiais/códigos diferentes</div>
               </div>
               <div class="kpi-card">
                 <span>DISPONÍVEIS</span>
@@ -2966,9 +3193,15 @@
                     <tr>
                       <th>Código</th>
                       <th>Ferramenta</th>
+                      <th>Unid.</th>
+                      <th>Fornecedor</th>
+                      <th>PO</th>
+                      <th>NF</th>
                       <th>Disciplina</th>
-                      <th>PO / NF / Forn.</th>
                       <th>Local</th>
+                      <th>Qtd Total</th>
+                      <th>Valor Unit.</th>
+                      <th>Saldo Atual</th>
                       <th>Calibração</th>
                       <th>Status</th>
                       <th>Em Posse de / OS</th>
@@ -2991,7 +3224,19 @@
               <div class="filter-bar">
                 <input type="text" id="fer-filtro-ret-material" placeholder="🔍 Filtrar ferramenta por código ou descrição..." autocomplete="off" oninput="ferFiltrarSelectRetirada(this.value)" style="width: 100%; max-width: 450px;" />
               </div>
+              <div class="filter-bar">
+                <input type="text" id="leitor-ret-fer" placeholder="📷 Leitor de código de barras: clique aqui e bipe o código..." autocomplete="off" onkeydown="mscLeitorCodigoBarras(event, 'retirada-fer')" style="width: 100%; max-width: 450px; border: 2px dashed var(--primary);" />
+              </div>
               <form id="form-fer-retirada" autocomplete="off" onsubmit="ferRegistrarRetirada(event)">
+                <div class="msc-highlight-field">
+                  <label for="fer-ret-tipo">Tipo de Saída *</label>
+                  <select id="fer-ret-tipo" onchange="ferAtualizarTipoSaida()">
+                    <option value="EMPRESTIMO">🔧 Empréstimo — colaborador devolve (gera pendência)</option>
+                    <option value="CONSUMO">📦 Consumo — entrega sem devolução (sem pendência)</option>
+                    <option value="ENTREGA_SETOR">🏭 Entrega ao setor — fica no setor de destino (sem pendência)</option>
+                  </select>
+                  <div id="fer-ret-tipo-ajuda" style="font-size: 12.5px; color: var(--text-muted); margin-top: 6px;">Empréstimo: fica em aberto em Devoluções &amp; Pendências até o colaborador devolver.</div>
+                </div>
                 <div class="msc-highlight-field">
                   <label for="fer-ret-codigo">Ferramenta Disponível *</label>
                   <select id="fer-ret-codigo" required onchange="ferSincronizarRetiradaComItem()"></select>
@@ -3095,6 +3340,7 @@
                       <th>Código</th>
                       <th>Material</th>
                       <th>Qtd Retirada</th>
+                      <th>Tipo de Saída</th>
                       <th>Colaborador</th>
                       <th>Setor / Área</th>
                       <th>Responsável</th>
@@ -3102,7 +3348,7 @@
                     </tr>
                   </thead>
                   <tbody id="fer-tbody-saidas-lista">
-                    <tr><td colspan="9" style="text-align:center; color: var(--text-muted);">Nenhuma movimentação encontrada.</td></tr>
+                    <tr><td colspan="10" style="text-align:center; color: var(--text-muted);">Nenhuma movimentação encontrada.</td></tr>
                   </tbody>
                 </table>
               </div>
@@ -3147,6 +3393,9 @@
             <div class="card">
               <div class="card-title">➕ Cadastrar Nova Ferramenta / Recebimento por PO &amp; NF</div>
               <form id="form-fer-cadastro" autocomplete="off" onsubmit="ferCadastrarFerramenta(event)">
+              <div class="filter-bar">
+                <input type="text" id="leitor-cad-fer" placeholder="📷 Leitor de código de barras: clique aqui e bipe o código..." autocomplete="off" onkeydown="mscLeitorCodigoBarras(event, 'cadastro-fer')" style="width: 100%; max-width: 450px; border: 2px dashed var(--primary);" />
+              </div>
                 <div class="import-box">
                   <div>
                     <strong style="font-size: 13.5px;">📥 Importar Catálogo via Planilha (.xlsx / .csv)</strong>
@@ -3291,9 +3540,15 @@
           <!-- 6. HISTÓRICO -->
           <div id="fer-panel-historico" class="fer-subpanel" style="display: none;">
             <div class="card">
-              <div class="card-title">🕒 Histórico da Ferramentaria</div>
+              <div class="card-title">🕒 Histórico & Auditoria da Ferramentaria</div>
               <div class="filter-bar">
-                <input type="text" id="fer-filtro-hist" placeholder="🔍 Filtrar histórico..." oninput="ferRenderizarHistorico()" style="flex: 1;" />
+                <input type="text" id="fer-filtro-hist" placeholder="🔍 Filtrar por código, ferramenta, detalhes ou responsável..." oninput="ferRenderizarHistorico()" style="flex: 1;" />
+                <select id="fer-filtro-hist-tipo" onchange="ferRenderizarHistorico()">
+                  <option value="TODOS">Todas as Operações</option>
+                </select>
+                <select id="fer-filtro-hist-responsavel" onchange="ferRenderizarHistorico()">
+                  <option value="TODOS">Todos os Responsáveis</option>
+                </select>
               </div>
               <div class="table-wrapper">
                 <table>
@@ -3304,6 +3559,7 @@
                       <th>Código</th>
                       <th>Ferramenta</th>
                       <th>Detalhes</th>
+                      <th>Responsável</th>
                     </tr>
                   </thead>
                   <tbody id="fer-tbody-historico"></tbody>
@@ -3441,6 +3697,7 @@
       // Limpa o estado local para nunca misturar dados dos dois projetos.
       ultimoHashDados = "";
       listaEstoque = []; listaMovimentacoes = [];
+      if (typeof atualizarInterfaceCompleta === "function") atualizarInterfaceCompleta();
       if (typeof ferEstado !== "undefined") {
         ferEstado = { acervo: [], emprestimos: [], entradasLotes: [], historico: [] };
         ferRevision = 0;
@@ -3627,7 +3884,7 @@
           btnAlmox?.classList.remove("expanded", "active-module");
           contAlmox.style.display = "none";
           contFerm.style.display = "";
-          document.body.classList.remove("visao-geral-fixa");
+          document.body.classList.toggle("visao-geral-fixa", document.getElementById("fer-panel-acervo")?.classList.contains("active"));
           if (typeof mscAtualizarVisibilidadeProgressoPorModulo === "function") {
             mscAtualizarVisibilidadeProgressoPorModulo();
           }
@@ -4342,8 +4599,11 @@
       if (!usuarioLogado || !obterTokenAtivo() || !APPS_SCRIPT_URL || deslogandoPorRevogacao || syncEmAndamento) return;
       syncEmAndamento = true;
       const moduloNoInicio = obterModuloAtivoAtual();
+      const projetoDaChecagem = projetoAtualMSC;
+      let checagemDeOutroProjeto = false;
       try {
         const json = await (await fetch(montarUrlGetGAS(), { redirect: "follow" })).json();
+        if (projetoAtualMSC !== projetoDaChecagem) { checagemDeOutroProjeto = true; return; }
 
         if (json.status !== "sucesso") {
           tratarErroRespostaGAS(json.mensagem);
@@ -4389,6 +4649,7 @@
         // Ignora falhas momentâneas de rede na checagem silenciosa
       } finally {
         syncEmAndamento = false;
+        if (checagemDeOutroProjeto) carregarDadosPlanilha(true);
       }
     }
 
@@ -5238,9 +5499,12 @@
       if (syncEmAndamento) return;
 
       syncEmAndamento = true;
+      const projetoDaBusca = projetoAtualMSC;
+      let respostaDeOutroProjeto = false;
       if (!silencioso) mostrarLoading(true, "Carregando estoque atualizado...");
       try {
         const json = await (await fetch(montarUrlGetGAS(), { redirect: "follow" })).json();
+        if (projetoAtualMSC !== projetoDaBusca) { respostaDeOutroProjeto = true; return; }
 
         if (json.status !== "sucesso") {
           if (tratarErroRespostaGAS(json.mensagem)) return;
@@ -5264,6 +5528,7 @@
       } finally {
         syncEmAndamento = false;
         if (!silencioso) mostrarLoading(false);
+        if (respostaDeOutroProjeto) carregarDadosPlanilha(silencioso);
       }
     }
 
@@ -6289,6 +6554,101 @@
         console.error(err);
         finalizarBarraProgresso(false, "❌ Erro ao processar lote", err.message || "Falha na comunicação.");
         alert("Erro ao processar lote: " + (err.message || "falha desconhecida."));
+      }
+    }
+
+    // ===== Leitor de código de barras (acréscimo) =====
+    // O leitor USB/Bluetooth funciona como teclado: digita o código e aperta Enter.
+    // Este campo captura o Enter, acha o material pelo código exato e age conforme a tela.
+    function mscLeitorCodigoBarras(event, acao) {
+      if (event.key !== "Enter") return;
+      event.preventDefault();
+      const campoLeitor = event.target;
+      const codigoBipado = String(campoLeitor.value || "").trim();
+      campoLeitor.value = "";
+      if (!codigoBipado) return;
+      const mesmoCodigo = (a, b) => String(a || "").trim().toLowerCase() === String(b || "").trim().toLowerCase();
+
+      if (acao === "saida-almox") {
+        const item = listaEstoque.find(i => mesmoCodigo(i.codigo, codigoBipado));
+        if (!item) { alert(`Código "${codigoBipado}" não encontrado no almoxarifado deste projeto.`); campoLeitor.focus(); return; }
+        const sel = document.getElementById("sai-codigo");
+        if (![...sel.options].some(o => o.value === item.codigo)) filtrarSelectMaterial("sai-codigo", "");
+        sel.value = item.codigo;
+        document.getElementById("sai-qtd").value = 1;
+        preencherDadosSaida();
+        adicionarItemFichaSaida();
+        campoLeitor.focus();
+        return;
+      }
+
+      if (acao === "entrada-almox") {
+        const item = listaEstoque.find(i => mesmoCodigo(i.codigo, codigoBipado));
+        if (!item) { alert(`Código "${codigoBipado}" não encontrado no almoxarifado deste projeto. Cadastre o item primeiro na aba de cadastro.`); campoLeitor.focus(); return; }
+        const sel = document.getElementById("ent-codigo");
+        if (![...sel.options].some(o => o.value === item.codigo)) filtrarSelectMaterial("ent-codigo", "");
+        sel.value = item.codigo;
+        preencherDadosEntrada();
+        const qtd = document.getElementById("ent-qtd");
+        qtd.focus(); qtd.select();
+        return;
+      }
+
+      if (acao === "cadastro-almox") {
+        document.getElementById("cad-codigo").value = codigoBipado;
+        const item = listaEstoque.find(i => mesmoCodigo(i.codigo, codigoBipado));
+        if (item) {
+          document.getElementById("cad-material").value = item.material || "";
+          const un = document.getElementById("cad-unidade");
+          if ([...un.options].some(o => o.value === item.unidade)) un.value = item.unidade;
+          document.getElementById("cad-fornecedor").value = item.fornecedor || "";
+          document.getElementById("cad-valor").value = item.valorUnitario ?? 0;
+          document.getElementById("cad-minimo").value = item.estoqueMinimo ?? 1;
+          alert(`"${item.codigo} — ${item.material}" já está cadastrado neste projeto (saldo atual: ${item.saldoAtual}). Os dados foram preenchidos para conferência.`);
+        } else {
+          document.getElementById("cad-material").focus();
+        }
+        return;
+      }
+
+      if (acao === "retirada-fer") {
+        const bruto = ferEstado.acervo.find(f => mesmoCodigo(f.codigo, codigoBipado));
+        if (!bruto) { alert(`Código "${codigoBipado}" não encontrado na ferramentaria deste projeto.`); campoLeitor.focus(); return; }
+        const sel = document.getElementById("fer-ret-codigo");
+        if (![...sel.options].some(o => o.value === bruto.codigo)) ferFiltrarSelectRetirada("");
+        if (![...sel.options].some(o => o.value === bruto.codigo)) {
+          alert(`"${bruto.codigo} — ${bruto.nome}" existe, mas não está disponível para retirada agora (saldo zerado, quarentena ou calibração).`);
+          campoLeitor.focus(); return;
+        }
+        sel.value = bruto.codigo;
+        document.getElementById("fer-ret-qtd").value = 1;
+        ferSincronizarRetiradaComItem();
+        ferAdicionarItemFichaRetirada();
+        campoLeitor.focus();
+        return;
+      }
+
+      if (acao === "cadastro-fer") {
+        document.getElementById("fer-cad-codigo").value = codigoBipado;
+        const bruto = ferEstado.acervo.find(f => mesmoCodigo(f.codigo, codigoBipado));
+        if (bruto) {
+          const item = ferNormalizarItemAcervo(bruto, ferEstado.emprestimos);
+          document.getElementById("fer-cad-nome").value = item.nome || "";
+          const un = document.getElementById("fer-cad-unidade");
+          if ([...un.options].some(o => o.value === item.unidade)) un.value = item.unidade;
+          document.getElementById("fer-cad-valor").value = item.valorUnitario || 0;
+          document.getElementById("fer-cad-minimo").value = item.estoqueMinimo ?? 1;
+          document.getElementById("fer-cad-forn").value = item.fornecedor || "";
+          document.getElementById("fer-cad-local").value = item.local || "";
+          const disc = document.getElementById("fer-cad-disc");
+          if ([...disc.options].some(o => o.value === item.disciplina)) disc.value = item.disciplina;
+          alert(`"${item.codigo} — ${item.nome}" já está cadastrado neste projeto (saldo atual: ${item.saldoAtual ?? item.qtd}). Confira a quantidade recebida: ao salvar, ela soma no item existente.`);
+          const qtd = document.getElementById("fer-cad-qtd");
+          qtd.focus(); qtd.select();
+        } else {
+          document.getElementById("fer-cad-nome").focus();
+        }
+        return;
       }
     }
   </script>
