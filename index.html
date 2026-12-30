@@ -530,6 +530,13 @@
       if (disponiveis.some(f => f.codigo === codigoAnterior)) {
         sel.value = codigoAnterior;
       }
+      if (busca && disponiveis.length) {
+        sel.size = Math.min(9, disponiveis.length + 1);
+        if (!sel.value) sel.value = disponiveis[0].codigo;
+      } else {
+        sel.size = 1;
+      }
+      ferRenderizarListaMarcacao(disponiveis);
       ferSincronizarRetiradaComItem();
     }
 
@@ -1105,6 +1112,34 @@
         qtdSolicitada,
         qtdEntregue
       };
+    }
+
+    const ferMarcadosRetirada = new Set();
+    function ferRenderizarListaMarcacao(disponiveis) {
+      const box = document.getElementById("fer-lista-marcacao");
+      if (!box) return;
+      box.innerHTML = disponiveis.length ? disponiveis.map(f => {
+        const item = ferNormalizarItemAcervo(f, ferEstado.emprestimos);
+        const saldoLivre = Math.max(0, (item.saldoAtual ?? item.qtd) - ferCalcularQtdReservadaFicha(item.codigo));
+        const marcado = ferMarcadosRetirada.has(item.codigo) ? "checked" : "";
+        return `<label><input type="checkbox" value="${ferEscaparHTML(item.codigo)}" ${marcado} onchange="ferAlternarMarcado(this)" /> ${ferEscaparHTML(item.codigo)} — ${ferEscaparHTML(item.nome)} (${ferEscaparHTML(item.local)} | Saldo: ${saldoLivre})</label>`;
+      }).join("") : `<label>Nenhuma ferramenta disponível</label>`;
+    }
+    function ferAlternarMarcado(el) {
+      if (el.checked) ferMarcadosRetirada.add(el.value); else ferMarcadosRetirada.delete(el.value);
+    }
+    function ferAdicionarMarcadosFicha() {
+      if (!ferMarcadosRetirada.size) { alert("Marque pelo menos uma ferramenta na lista para adicionar à ficha."); return; }
+      const qtd = Math.max(1, parseInt(document.getElementById("fer-ret-qtd").value, 10) || 1);
+      [...ferMarcadosRetirada].forEach(codigo => {
+        const sel = document.getElementById("fer-ret-codigo");
+        if (![...sel.options].some(o => o.value === codigo)) ferFiltrarSelectRetirada("");
+        document.getElementById("fer-ret-codigo").value = codigo;
+        document.getElementById("fer-ret-qtd").value = qtd;
+        ferAdicionarItemFichaRetirada();
+      });
+      ferMarcadosRetirada.clear();
+      ferFiltrarSelectRetirada(document.getElementById("fer-filtro-ret-material")?.value || "");
     }
 
     function ferAdicionarItemFichaRetirada() {
@@ -2161,6 +2196,9 @@
       font-weight: 800;
       color: var(--text-main);
     }
+    .msc-lista-marcacao { max-height: 260px; overflow-y: auto; margin-top: 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-card); }
+    .msc-lista-marcacao label { display: flex; gap: 8px; align-items: center; padding: 7px 10px; font-size: 13px; font-weight: 500; cursor: pointer; margin: 0; }
+    .msc-lista-marcacao label:hover { background: var(--table-hover); }
     .msc-highlight-field select {
       width: 100%;
       min-height: 48px;
@@ -2914,7 +2952,9 @@
             <form id="form-saida" autocomplete="off" onsubmit="registrarOperacao(event, 'SAIDA')">
               <div class="msc-highlight-field">
                 <label for="sai-codigo">Material (Código) *</label>
-                <select id="sai-codigo" onchange="preencherDadosSaida()"></select>
+                <select id="sai-codigo" onchange="preencherDadosSaida()" style="display: none;"></select>
+                <div id="sai-lista-marcacao" class="msc-lista-marcacao"></div>
+                <button type="button" class="btn btn-outline" style="margin-top: 10px;" onclick="adicionarMarcadosFichaSaida()">☑️ Adicionar marcados à ficha</button>
               </div>
               <div class="form-grid">
                 <div class="form-group"><label>Número da Requisição *</label><input type="text" id="sai-requisicao" placeholder="Ex: REQ-00123" required autocomplete="off" /></div>
@@ -3227,8 +3267,7 @@
               <div class="filter-bar">
                 <input type="text" id="leitor-ret-fer" placeholder="📷 Leitor de código de barras: clique aqui e bipe o código..." autocomplete="off" onkeydown="mscLeitorCodigoBarras(event, 'retirada-fer')" style="width: 100%; max-width: 450px; border: 2px dashed var(--primary);" />
               </div>
-              <form id="form-fer-retirada" autocomplete="off" onsubmit="ferRegistrarRetirada(event)">
-                <div class="msc-highlight-field">
+              <div class="msc-highlight-field" style="max-width: 450px;">
                   <label for="fer-ret-tipo">Tipo de Saída *</label>
                   <select id="fer-ret-tipo" onchange="ferAtualizarTipoSaida()">
                     <option value="EMPRESTIMO">🔧 Empréstimo — colaborador devolve (gera pendência)</option>
@@ -3236,10 +3275,13 @@
                     <option value="ENTREGA_SETOR">🏭 Entrega ao setor — fica no setor de destino (sem pendência)</option>
                   </select>
                   <div id="fer-ret-tipo-ajuda" style="font-size: 12.5px; color: var(--text-muted); margin-top: 6px;">Empréstimo: fica em aberto em Devoluções &amp; Pendências até o colaborador devolver.</div>
-                </div>
+              </div>
+              <form id="form-fer-retirada" autocomplete="off" onsubmit="ferRegistrarRetirada(event)">
                 <div class="msc-highlight-field">
                   <label for="fer-ret-codigo">Ferramenta Disponível *</label>
-                  <select id="fer-ret-codigo" required onchange="ferSincronizarRetiradaComItem()"></select>
+                  <select id="fer-ret-codigo" onchange="ferSincronizarRetiradaComItem()" style="display: none;"></select>
+                  <div id="fer-lista-marcacao" class="msc-lista-marcacao"></div>
+                  <button type="button" class="btn btn-outline" style="margin-top: 10px;" onclick="ferAdicionarMarcadosFicha()">☑️ Adicionar marcados à ficha</button>
                 </div>
                 <div class="form-grid">
                   <div class="form-group">
@@ -5567,6 +5609,7 @@
       select.innerHTML = `<option value="">Selecione um material (${filtrados.length})...</option>` +
         filtrados.map(item => `<option value="${item.codigo}">${item.codigo} — ${item.material} (Saldo: ${item.saldoAtual})</option>`).join("");
       if (filtrados.some(i => i.codigo === valorAtual)) select.value = valorAtual;
+      if (selectId === "sai-codigo") renderizarListaMarcacaoSaida(filtrados);
     }
 
     function renderizarListaCadastro() {
@@ -5859,6 +5902,31 @@
       const jaNaFicha = itensFichaSaida.reduce((acc, i) => i.codigo === codigo ? acc + i.quantidade : acc, 0);
       const saldoDisp = item ? Math.max(0, item.saldoAtual - jaNaFicha) : "";
       document.getElementById("sai-saldo-atual").value = saldoDisp;
+    }
+
+    const marcadosFichaSaida = new Set();
+    function renderizarListaMarcacaoSaida(filtrados) {
+      const box = document.getElementById("sai-lista-marcacao");
+      if (!box) return;
+      box.innerHTML = filtrados.length ? filtrados.map(item =>
+        `<label><input type="checkbox" value="${item.codigo}" ${marcadosFichaSaida.has(item.codigo) ? "checked" : ""} onchange="alternarMarcadoSaida(this)" /> ${item.codigo} — ${item.material} (Saldo: ${item.saldoAtual})</label>`
+      ).join("") : `<label>Nenhum material encontrado</label>`;
+    }
+    function alternarMarcadoSaida(el) {
+      if (el.checked) marcadosFichaSaida.add(el.value); else marcadosFichaSaida.delete(el.value);
+    }
+    function adicionarMarcadosFichaSaida() {
+      if (!marcadosFichaSaida.size) { alert("Marque pelo menos um material na lista para adicionar à ficha."); return; }
+      const qtd = Number(document.getElementById("sai-qtd").value) || 1;
+      [...marcadosFichaSaida].forEach(codigo => {
+        const sel = document.getElementById("sai-codigo");
+        if (![...sel.options].some(o => o.value === codigo)) filtrarSelectMaterial("sai-codigo", "");
+        document.getElementById("sai-codigo").value = codigo;
+        document.getElementById("sai-qtd").value = qtd;
+        adicionarItemFichaSaida();
+      });
+      marcadosFichaSaida.clear();
+      filtrarSelectMaterial("sai-codigo", document.getElementById("filtro-sai-material")?.value || "");
     }
 
     function adicionarItemFichaSaida() {
